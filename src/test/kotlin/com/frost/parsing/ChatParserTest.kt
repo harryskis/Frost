@@ -141,4 +141,18 @@ class ChatParserTest {
     fun `returns null for chat that isn't a dungeon buff message`() {
         assertNull(ChatParser.parseQuizBuffFinder("You found a Blessing of Time V!"))
     }
+
+    @Test
+    fun `recognizes the party entering a run, with its lines of dashes`() {
+        val dashes = "-----------------------------"
+        assertTrue(ChatParser.isDungeonEnteredMessage("$dashes\n[VIP+] guans entered MM The Catacombs, Floor V!\n$dashes"))
+        assertTrue(ChatParser.isDungeonEnteredMessage("$dashes\n[MVP+] Bdlt entered The Catacombs, Floor VII!\n$dashes"))
+        assertTrue(ChatParser.isDungeonEnteredMessage("Bdlt entered The Catacombs, Entrance!"))
+    }
+
+    @Test
+    fun `a player typing the entry message doesn't count`() {
+        assertFalse(ChatParser.isDungeonEnteredMessage("Party > [MVP+] Bdlt: guans entered MM The Catacombs, Floor V!"))
+        assertFalse(ChatParser.isDungeonEnteredMessage("[MVP+] Bdlt: Bdlt entered The Catacombs, Floor VII!"))
+    }
 }

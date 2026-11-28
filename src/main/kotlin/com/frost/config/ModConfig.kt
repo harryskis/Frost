@@ -100,6 +100,16 @@ data class ModConfigData(
     var croesusChests: Int = -1,
     var croesusHudX: Int = 4,
     var croesusHudY: Int = 176,
+    // Auto Croesus - see com.frost.dungeon.AutoCroesus. The delay between clicks in milliseconds,
+    // and how far a second chest has to beat a Dungeon Chest Key's price, in thousands of coins.
+    var autoCroesusEnabled: Boolean = false,
+    var autoCroesusDelay: Int = DEFAULT_AUTO_CROESUS_DELAY,
+    var autoCroesusUseKey: Boolean = true,
+    var autoCroesusKeyExtra: Int = DEFAULT_AUTO_CROESUS_KEY_EXTRA,
+    // Drops Auto Croesus counts as worth nothing, and every drop it has seen in a chest, both by
+    // the name a chest shows for them - see com.frost.dungeon.CroesusDrops. None are ignored at first.
+    var croesusIgnoredDrops: MutableSet<String> = mutableSetOf(),
+    var croesusSeenDrops: MutableSet<String> = mutableSetOf(),
     // A dungeon map scanned from the world, drawn on the HUD at this position (GUI pixels from
     // the top-left of the screen) - see com.frost.dungeon.FunnyMap.
     var funnyMapEnabled: Boolean = false,
@@ -183,6 +193,8 @@ data class ModConfigData(
     // volume and pitch in percent.
     var keyPickupEnabled: Boolean = false,
     var keyNotificationEnabled: Boolean = true,
+    // Only for the blood rush classes - Healer, Archer and Mage.
+    var keyPickupBrClassOnly: Boolean = false,
     var keyNotificationX: Float = DEFAULT_KEY_NOTIFICATION_X,
     var keyNotificationY: Float = DEFAULT_KEY_NOTIFICATION_Y,
     var keyNotificationSize: Int = DEFAULT_KEY_NOTIFICATION_SIZE,
@@ -199,6 +211,21 @@ data class ModConfigData(
     var mimicMessageEnabled: Boolean = true,
     var princeMessageEnabled: Boolean = true,
     var batMessageEnabled: Boolean = true,
+    // Lag Time - see com.frost.dungeon.LagTime. Shows the time a run lost to server lag in chat
+    // once it ends.
+    var lagTimeEnabled: Boolean = false,
+    // Instaclear Detection - see com.frost.dungeon.Instaclear. The on-screen message, its color
+    // and how long it shows, then whether to tell the party and queue the floor again.
+    var instaclearEnabled: Boolean = false,
+    var instaclearMessage: String = DEFAULT_INSTACLEAR_MESSAGE,
+    var instaclearColor: Int = DEFAULT_INSTACLEAR_COLOR,
+    var instaclearSeconds: Int = DEFAULT_INSTACLEAR_SECONDS,
+    var instaclearChatEnabled: Boolean = false,
+    var instaclearSoundEnabled: Boolean = true,
+    var instaclearSound: String = DEFAULT_INSTACLEAR_SOUND,
+    var instaclearSoundVolume: Int = DEFAULT_SOUND_PERCENT,
+    var instaclearSoundPitch: Int = DEFAULT_SOUND_PERCENT,
+    var autoRestartOnInstaclearEnabled: Boolean = false,
     // Etherwarp Container Fix - see com.frost.qol.EtherwarpContainerFix.
     var etherwarpContainerFixEnabled: Boolean = false,
     // Chat Regex - see com.frost.qol.ChatRegex. Each rule matches chat lines and shows text on
@@ -258,6 +285,15 @@ const val MIN_KEY_NOTIFICATION_SECONDS = 1
 const val MAX_KEY_NOTIFICATION_SECONDS = 10
 const val DEFAULT_WITHER_KEY_COLOR = 0xFFC8C8C8.toInt()
 const val DEFAULT_BLOOD_KEY_COLOR = 0xFFFF5555.toInt()
+const val DEFAULT_INSTACLEAR_MESSAGE = "Instacleared"
+const val DEFAULT_INSTACLEAR_COLOR = 0xFFFF5555.toInt()
+const val DEFAULT_INSTACLEAR_SECONDS = 3
+const val DEFAULT_INSTACLEAR_SOUND = "minecraft:block.note_block.pling"
+const val DEFAULT_AUTO_CROESUS_DELAY = 400
+const val MIN_AUTO_CROESUS_DELAY = 150
+const val MAX_AUTO_CROESUS_DELAY = 1000
+const val DEFAULT_AUTO_CROESUS_KEY_EXTRA = 100
+const val MAX_AUTO_CROESUS_KEY_EXTRA = 1000
 const val DEFAULT_KEY_SOUND = "minecraft:block.note_block.pling"
 const val DEFAULT_SOUND_PERCENT = 100
 const val MAX_SOUND_VOLUME = 100
@@ -562,6 +598,9 @@ object ModConfig {
         save(config)
     }
 
+    fun isLagTimeEnabled(): Boolean = get().lagTimeEnabled
+    fun setLagTimeEnabled(enabled: Boolean) = update { it.lagTimeEnabled = enabled }
+
     fun isMimicEnabled(): Boolean = get().mimicEnabled
     fun setMimicEnabled(enabled: Boolean) = update { it.mimicEnabled = enabled }
 
@@ -573,6 +612,40 @@ object ModConfig {
 
     fun isBatMessageEnabled(): Boolean = get().batMessageEnabled
     fun setBatMessageEnabled(enabled: Boolean) = update { it.batMessageEnabled = enabled }
+
+    fun isInstaclearEnabled(): Boolean = get().instaclearEnabled
+    fun setInstaclearEnabled(enabled: Boolean) = update { it.instaclearEnabled = enabled }
+
+    /** A blank message goes back to the default, rather than showing nothing. */
+    fun getInstaclearMessage(): String = get().instaclearMessage.ifBlank { DEFAULT_INSTACLEAR_MESSAGE }
+    fun setInstaclearMessage(message: String) = update { it.instaclearMessage = message.trim() }
+
+    // Like the other color pickers, this only changes memory; the picker saves on release.
+    fun getInstaclearColor(): Int = get().instaclearColor
+    fun setInstaclearColor(argb: Int) {
+        get().instaclearColor = argb
+    }
+
+    fun getInstaclearSeconds(): Int = get().instaclearSeconds.coerceIn(MIN_KEY_NOTIFICATION_SECONDS, MAX_KEY_NOTIFICATION_SECONDS)
+    fun setInstaclearSeconds(seconds: Int) = update { it.instaclearSeconds = seconds }
+
+    fun isInstaclearSoundEnabled(): Boolean = get().instaclearSoundEnabled
+    fun setInstaclearSoundEnabled(enabled: Boolean) = update { it.instaclearSoundEnabled = enabled }
+
+    fun getInstaclearSound(): String = get().instaclearSound.ifBlank { DEFAULT_INSTACLEAR_SOUND }
+    fun setInstaclearSound(id: String) = update { it.instaclearSound = id }
+
+    fun getInstaclearSoundVolume(): Int = get().instaclearSoundVolume.coerceIn(0, MAX_SOUND_VOLUME)
+    fun setInstaclearSoundVolume(volume: Int) = update { it.instaclearSoundVolume = volume }
+
+    fun getInstaclearSoundPitch(): Int = get().instaclearSoundPitch.coerceIn(MIN_SOUND_PITCH, MAX_SOUND_PITCH)
+    fun setInstaclearSoundPitch(pitch: Int) = update { it.instaclearSoundPitch = pitch }
+
+    fun isInstaclearChatEnabled(): Boolean = get().instaclearChatEnabled
+    fun setInstaclearChatEnabled(enabled: Boolean) = update { it.instaclearChatEnabled = enabled }
+
+    fun isAutoRestartOnInstaclearEnabled(): Boolean = get().autoRestartOnInstaclearEnabled
+    fun setAutoRestartOnInstaclearEnabled(enabled: Boolean) = update { it.autoRestartOnInstaclearEnabled = enabled }
 
     fun isEtherwarpContainerFixEnabled(): Boolean = get().etherwarpContainerFixEnabled
     fun setEtherwarpContainerFixEnabled(enabled: Boolean) = update { it.etherwarpContainerFixEnabled = enabled }
@@ -588,6 +661,9 @@ object ModConfig {
 
     fun isKeyPickupEnabled(): Boolean = get().keyPickupEnabled
     fun setKeyPickupEnabled(enabled: Boolean) = update { it.keyPickupEnabled = enabled }
+
+    fun isKeyPickupBrClassOnly(): Boolean = get().keyPickupBrClassOnly
+    fun setKeyPickupBrClassOnly(enabled: Boolean) = update { it.keyPickupBrClassOnly = enabled }
 
     fun isKeyNotificationEnabled(): Boolean = get().keyNotificationEnabled
     fun setKeyNotificationEnabled(enabled: Boolean) = update { it.keyNotificationEnabled = enabled }
@@ -715,6 +791,34 @@ object ModConfig {
         val config = get()
         config.croesusEnabled = enabled
         save(config)
+    }
+
+    /** Auto Croesus is a setting of Croesus, so it only runs with Croesus on too. */
+    fun isAutoCroesusActive(): Boolean = isCroesusEnabled() && isAutoCroesusEnabled()
+
+    fun isAutoCroesusEnabled(): Boolean = get().autoCroesusEnabled
+    fun setAutoCroesusEnabled(enabled: Boolean) = update { it.autoCroesusEnabled = enabled }
+
+    fun getAutoCroesusDelay(): Int = get().autoCroesusDelay.coerceIn(MIN_AUTO_CROESUS_DELAY, MAX_AUTO_CROESUS_DELAY)
+    fun setAutoCroesusDelay(millis: Int) = update { it.autoCroesusDelay = millis }
+
+    fun isAutoCroesusUseKeyEnabled(): Boolean = get().autoCroesusUseKey
+    fun setAutoCroesusUseKeyEnabled(enabled: Boolean) = update { it.autoCroesusUseKey = enabled }
+
+    fun getAutoCroesusKeyExtra(): Int = get().autoCroesusKeyExtra.coerceIn(0, MAX_AUTO_CROESUS_KEY_EXTRA)
+    fun setAutoCroesusKeyExtra(thousands: Int) = update { it.autoCroesusKeyExtra = thousands }
+
+    fun getIgnoredCroesusDrops(): Set<String> = get().croesusIgnoredDrops
+    fun setCroesusDropIgnored(drop: String, ignored: Boolean) = update {
+        if (ignored) it.croesusIgnoredDrops.add(drop) else it.croesusIgnoredDrops.remove(drop)
+    }
+
+    fun getSeenCroesusDrops(): Set<String> = get().croesusSeenDrops
+
+    /** Saves only when there's something new, as this runs for every run Auto Croesus opens. */
+    fun rememberSeenCroesusDrops(drops: Collection<String>) {
+        val config = get()
+        if (config.croesusSeenDrops.addAll(drops)) save(config)
     }
 
     fun isCroesusHudEnabled(): Boolean = get().croesusHudEnabled

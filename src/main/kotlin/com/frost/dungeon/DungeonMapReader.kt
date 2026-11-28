@@ -68,15 +68,21 @@ object DungeonMapReader {
     }
 
     /** Every tile whose corner pixel shows a real room color - gray means seen but not opened. */
-    fun openedTiles(colors: ByteArray, layout: PixelLayout): Set<GridPos> =
-        FunnyMapLayout.tiles.filterTo(mutableSetOf()) { tile ->
+    fun openedTiles(colors: ByteArray, layout: PixelLayout): Set<GridPos> = roomTypes(colors, layout).keys
+
+    /** Each opened tile's room type, read from its corner pixel. */
+    fun roomTypes(colors: ByteArray, layout: PixelLayout): Map<GridPos, RoomType> {
+        val result = HashMap<GridPos, RoomType>()
+        for (tile in FunnyMapLayout.tiles) {
             val x = layout.startX + tile.x * layout.pitch
             val z = layout.startZ + tile.z * layout.pitch
             val pixel = z * MAP_SIZE + x
-            if (x >= MAP_SIZE || pixel >= colors.size) return@filterTo false
+            if (x >= MAP_SIZE || pixel >= colors.size) continue
             val type = RoomType.fromColorId(colors[pixel])
-            type != RoomType.UNDISCOVERED && type != RoomType.UNKNOWN
+            if (type != RoomType.UNDISCOVERED && type != RoomType.UNKNOWN) result[tile] = type
         }
+        return result
+    }
 
     /**
      * Every tile showing a white (cleared) or green (secrets done too) checkmark, or the red

@@ -2,6 +2,10 @@ package com.frost.gui
 
 import com.frost.config.DEFAULT_BLOOD_KEY_COLOR
 import com.frost.config.DEFAULT_FILL_COMPLETED_COLOR
+import com.frost.config.MAX_AUTO_CROESUS_DELAY
+import com.frost.config.MAX_AUTO_CROESUS_KEY_EXTRA
+import com.frost.config.MIN_AUTO_CROESUS_DELAY
+import com.frost.config.DEFAULT_INSTACLEAR_COLOR
 import com.frost.config.DEFAULT_WITHER_KEY_COLOR
 import com.frost.config.MAX_KEY_NOTIFICATION_SECONDS
 import com.frost.config.MAX_KEY_NOTIFICATION_SIZE
@@ -18,8 +22,10 @@ import com.frost.config.MIN_AIM_ASSIST_STRENGTH
 import com.frost.config.MIN_MAP_ELEMENT_SIZE
 import com.frost.config.ModConfig
 import com.frost.dungeon.AimAssist
+import com.frost.dungeon.AutoCroesus
 import com.frost.dungeon.FunnyMapLayout
 import com.frost.config.ChatRegexRule
+import com.frost.dungeon.Instaclear
 import com.frost.dungeon.KeyPickup
 import com.frost.dungeon.LeapFixRules
 import com.frost.qol.ChatRegex
@@ -262,7 +268,7 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
     private fun buildPanels(): List<GuiPanel> = listOf(
         GuiPanel(
             "Dungeons",
-            listOf(contributionsFeature(), aimAssistFeature(), dungeonMapFeature(), funnyMapFeature(), glassDoorsFeature(), starMobEspFeature(), fairyDoorEspFeature(), m5AutoUltFeature(), mimicFeature(), keyPickupFeature(), m5ShittersFeature(), leapFixFeature(), croesusFeature()),
+            listOf(contributionsFeature(), aimAssistFeature(), dungeonMapFeature(), funnyMapFeature(), glassDoorsFeature(), starMobEspFeature(), fairyDoorEspFeature(), m5AutoUltFeature(), mimicFeature(), keyPickupFeature(), instaclearFeature(), m5ShittersFeature(), leapFixFeature(), croesusFeature(), lagTimeFeature()),
         ),
         GuiPanel(
             "QoL",
@@ -702,6 +708,12 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
         ModConfig::setKeyPickupEnabled,
         listOf(
             ToggleSetting(
+                "Only on BR Class",
+                "Only notifies you, and plays the sound, while you're playing a class that blood rushes: Healer, Archer or Mage.",
+                ModConfig::isKeyPickupBrClassOnly,
+                ModConfig::setKeyPickupBrClassOnly,
+            ),
+            ToggleSetting(
                 "Pickup Notification",
                 "Shows \"Wither Key Picked Up\" or \"Blood Key Picked Up\" on screen.",
                 ModConfig::isKeyNotificationEnabled,
@@ -782,6 +794,76 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
         ),
     )
 
+    private fun instaclearFeature() = GuiFeature(
+        "Instaclear Detection",
+        "Shows a message in the middle of the screen when a blood rush room is instacleared: opened by a wither door before its mobs spawned, so it clears at once and its key never drops. Needs the room's chunks loaded to know it's on the blood rush.",
+        ModConfig::isInstaclearEnabled,
+        ModConfig::setInstaclearEnabled,
+        listOf(
+            TextSetting(
+                "Message",
+                "What the message says. Clear it to go back to \"Instacleared\".",
+                INSTACLEAR_MESSAGE_MAX_LENGTH,
+                ModConfig::getInstaclearMessage,
+                ModConfig::setInstaclearMessage,
+            ),
+            ColorSetting(
+                "Color",
+                "The message's color.",
+                DEFAULT_INSTACLEAR_COLOR,
+                ModConfig::getInstaclearColor,
+                ModConfig::setInstaclearColor,
+            ),
+            SliderSetting(
+                "Duration",
+                "How long the message stays on screen.",
+                MIN_KEY_NOTIFICATION_SECONDS,
+                MAX_KEY_NOTIFICATION_SECONDS,
+                "s",
+                ModConfig::getInstaclearSeconds,
+                ModConfig::setInstaclearSeconds,
+            ),
+            ActionSetting("Test Message", "Shows the message as it's set up now.") { Instaclear.showAlert() },
+            ToggleSetting(
+                "Instaclear Sound",
+                "Plays a sound when a blood rush room is instacleared.",
+                ModConfig::isInstaclearSoundEnabled,
+                ModConfig::setInstaclearSoundEnabled,
+            ),
+            SoundSetting(
+                "Sound",
+                "Which Minecraft sound to play. Click one in the list to choose it and hear it; scroll the list or search it.",
+                { Sounds.all },
+                ModConfig::getInstaclearSound,
+                ModConfig::setInstaclearSound,
+                Instaclear::playSound,
+            ),
+            SliderSetting("Volume", "How loud the sound is.", 0, MAX_SOUND_VOLUME, "%", ModConfig::getInstaclearSoundVolume, ModConfig::setInstaclearSoundVolume),
+            SliderSetting(
+                "Pitch",
+                "How high the sound is. 100% is its normal pitch.",
+                MIN_SOUND_PITCH,
+                MAX_SOUND_PITCH,
+                "%",
+                ModConfig::getInstaclearSoundPitch,
+                ModConfig::setInstaclearSoundPitch,
+            ),
+            ActionSetting("Play Sound", "Plays the sound as it's set up now.") { Instaclear.playSound() },
+            ToggleSetting(
+                "Chat Message",
+                "Also tells your party in party chat, as \"[Room name] Instacleared\".",
+                ModConfig::isInstaclearChatEnabled,
+                ModConfig::setInstaclearChatEnabled,
+            ),
+            ToggleSetting(
+                "Auto Restart on IC",
+                "Queues the same floor again with /joininstance after an instaclear, once the 30 seconds Hypixel makes you wait between runs have passed. Only the party leader can.",
+                ModConfig::isAutoRestartOnInstaclearEnabled,
+                ModConfig::setAutoRestartOnInstaclearEnabled,
+            ),
+        ),
+    )
+
     private fun m5ShittersFeature() = GuiFeature(
         "M5 Shitters",
         "Shows the names of players on the M5 Shitters list in red, in chat, Party Finder and the tab list. Click a party in Party Finder, or a red name in chat, to see why they're on it.",
@@ -842,6 +924,14 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
         emptyList(),
     )
 
+    private fun lagTimeFeature() = GuiFeature(
+        "Lag Time",
+        "When a run ends, says in chat how much time the server lost to lag, from how far its tick clock fell behind real time, and how long the run really took.",
+        ModConfig::isLagTimeEnabled,
+        ModConfig::setLagTimeEnabled,
+        emptyList(),
+    )
+
     private fun croesusFeature() = GuiFeature(
         "Croesus",
         "Tracks your unopened Croesus chests, and warns you when you reach 55. The count updates in the Dungeon Hub.",
@@ -855,7 +945,45 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
                 ModConfig::setCroesusHudEnabled,
             ),
             ActionSetting("Move HUD", "Drag the chest count to move it.") { open(CroesusHudMoveScreen(this)) },
+            ToggleSetting(
+                "Auto Croesus",
+                "Open the Croesus menu while standing next to Croesus and it claims every run's chests for you, picking the most profitable from live Bazaar and auction prices, and clicking Croesus again each time a chest closes the menu. Close the menu to stop it. Clicks menus for you, which Hypixel's rules don't allow.",
+                ModConfig::isAutoCroesusEnabled,
+                ModConfig::setAutoCroesusEnabled,
+            ),
+            DropdownSetting("Auto Croesus Settings", "How Auto Croesus clicks, and when it uses a Dungeon Chest Key.", autoCroesusSettings()),
         ),
+    )
+
+    private fun autoCroesusSettings() = listOf(
+        SliderSetting(
+            "Click Delay",
+            "How long it waits between clicks.",
+            MIN_AUTO_CROESUS_DELAY,
+            MAX_AUTO_CROESUS_DELAY,
+            "ms",
+            ModConfig::getAutoCroesusDelay,
+            ModConfig::setAutoCroesusDelay,
+        ),
+        ToggleSetting(
+            "Use Dungeon Chest Key",
+            "Also opens the second most profitable chest with a Dungeon Chest Key, when it makes more than the key sells for plus the Key Profit Threshold.",
+            ModConfig::isAutoCroesusUseKeyEnabled,
+            ModConfig::setAutoCroesusUseKeyEnabled,
+        ),
+        SliderSetting(
+            "Key Profit Threshold",
+            "How much more than a Dungeon Chest Key's live price the second chest has to make. At 100k with a key at 320k, it has to make 420k.",
+            0,
+            MAX_AUTO_CROESUS_KEY_EXTRA,
+            "k",
+            ModConfig::getAutoCroesusKeyExtra,
+            ModConfig::setAutoCroesusKeyExtra,
+        ),
+        ActionSetting("Refresh Prices", "Gets prices again now, and says in chat what a Dungeon Chest Key sells for.") { AutoCroesus.refreshPrices() },
+        ActionSetting("Ignored Drops", "Drops to count as worth nothing, so a chest isn't opened for them - for ironman, say. None are ignored unless you choose them.") {
+            open(IgnoredDropsScreen(this))
+        },
     )
 
     companion object {
@@ -880,6 +1008,7 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
         private const val CHAT_CHANNEL_MAX_LENGTH = 16
         private const val SHITTERS_URL_MAX_LENGTH = 512
         private const val CHAT_REGEX_MAX_LENGTH = 256
+        private const val INSTACLEAR_MESSAGE_MAX_LENGTH = 64
         private const val RULE_LABEL_LENGTH = 16
     }
 }

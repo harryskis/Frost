@@ -249,6 +249,20 @@ class FunnyMapLayoutTest {
     private fun rightOf(tile: GridPos) = MapGap(tile, horizontal = true)
     private fun under(tile: GridPos) = MapGap(tile, horizontal = false)
 
+    @Test
+    fun `a room on the blood rush path or behind a wither door is a rush room, and others aren't`() {
+        val crypt = RoomDatabase.RoomInfo("Crypt", "NORMAL", "1x2", secrets = 3)
+        val side = RoomDatabase.RoomInfo("Side", "NORMAL", "1x1", secrets = 1)
+        val far = RoomDatabase.RoomInfo("Far", "NORMAL", "1x1", secrets = 1)
+        val rooms = mapOf(a to crypt, b to crypt, below to side, tile3 to far)
+        val doors = mapOf(rightOf(b) to DoorKind.WITHER, under(a) to DoorKind.NORMAL)
+        val path = BloodRushPath(listOf(a), door = null, reachesBlood = false)
+        assertTrue(FunnyMapLayout.isOnBloodRush(b, rooms, doors, path))
+        assertTrue(FunnyMapLayout.isOnBloodRush(tile2, rooms, doors, null))
+        assertFalse(FunnyMapLayout.isOnBloodRush(below, rooms, doors, path))
+        assertFalse(FunnyMapLayout.isOnBloodRush(tile3, rooms, doors, path))
+    }
+
     // A row of rooms from the entrance: its own normal door, then wither doors, then a blood door.
     private fun chainRooms(vararg middle: RoomDatabase.RoomInfo): Map<GridPos, RoomDatabase.RoomInfo> =
         (listOf(entrance) + middle + blood).withIndex().associate { (x, room) -> GridPos(x, 0) to room }

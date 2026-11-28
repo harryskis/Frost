@@ -31,4 +31,16 @@ class KeyPickupTimingTest {
         assertEquals(0x40123456, KeyPickupTiming.withOpacity(0x80123456.toInt(), 0.5f))
         assertEquals(0x00FF5555, KeyPickupTiming.withOpacity(0xFFFF5555.toInt(), 0f))
     }
+
+    @Test
+    fun `only on BR class lets pickups through for healer, archer and mage alone`() {
+        for (playerClass in listOf("Healer", "Archer", "Mage")) {
+            assertEquals(true, KeyPickupTiming.showsForClass(true, playerClass), playerClass)
+        }
+        for (playerClass in listOf("Berserk", "Tank")) {
+            assertEquals(false, KeyPickupTiming.showsForClass(true, playerClass), playerClass)
+            assertEquals(true, KeyPickupTiming.showsForClass(false, playerClass), playerClass)
+        }
+        assertEquals(true, KeyPickupTiming.showsForClass(true, null))
+    }
 }

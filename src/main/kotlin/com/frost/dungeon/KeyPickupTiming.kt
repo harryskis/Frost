@@ -12,6 +12,14 @@ object KeyPickupTiming {
     fun isSamePickup(lastMillis: Long?, nowMillis: Long): Boolean =
         lastMillis != null && nowMillis - lastMillis in 0 until SAME_PICKUP_MILLIS
 
+    // The classes that blood rush, as the tab list names them.
+    private val BLOOD_RUSH_CLASSES = setOf("Healer", "Archer", "Mage")
+
+    /** Whether Only on BR Class lets a pickup through for someone playing [playerClass]. A class
+     * that hasn't been read yet lets it through, rather than risk missing a key. */
+    fun showsForClass(onlyBloodRushClasses: Boolean, playerClass: String?): Boolean =
+        !onlyBloodRushClasses || playerClass == null || playerClass in BLOOD_RUSH_CLASSES
+
     /** How opaque the notification is [elapsedMillis] after it appeared, 0 once it's gone. */
     fun opacity(elapsedMillis: Long, durationMillis: Long): Float {
         if (elapsedMillis < 0 || elapsedMillis >= durationMillis) return 0f

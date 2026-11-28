@@ -165,6 +165,9 @@ object FunnyMap {
         bloodDoorOpened = true
     }
 
+    /** The local player's dungeon class, like "Mage", from the tab list - null until it's been read. */
+    fun ownClass(): String? = Minecraft.getInstance().player?.gameProfile?.name?.let { partyClasses[it] }
+
     /** Where the in-game map last showed [name], or null if it hasn't. */
     fun markerOf(name: String): DungeonMapReader.Marker? = teammateMarkers[name]
 
@@ -245,7 +248,8 @@ object FunnyMap {
         // either of those alone too.
         val mapEnabled = ModConfig.isFunnyMapEnabled()
         if (mapEnabled) updateStarMobs(level, client)
-        if (!mapEnabled && !ModConfig.isFairyDoorEspEnabled() && !isBloodRushAlertActive()) return
+        // Instaclear Detection only needs it for room names.
+        if (!mapEnabled && !ModConfig.isFairyDoorEspEnabled() && !isBloodRushAlertActive() && !ModConfig.isInstaclearEnabled()) return
         if (++tickCounter % SCAN_INTERVAL_TICKS != 0) return
         scan(level)
         // Once the real map is available it's the authority - a dead teammate's ghost can fly
@@ -402,4 +406,10 @@ object FunnyMap {
 
     /** The current layout for the move screen, or null if nothing's been scanned yet. */
     fun currentSnapshot(): FunnyMapSnapshot? = if (layoutRooms.isEmpty()) null else snapshot()
+
+    /** The room the world scan found at [tile], or null if its chunk hasn't loaded yet. */
+    fun roomAt(tile: GridPos): RoomDatabase.RoomInfo? = layoutRooms[tile]
+
+    /** Whether the room at [tile] is on the way to blood - see [FunnyMapLayout.isOnBloodRush]. */
+    fun isOnBloodRush(tile: GridPos): Boolean = FunnyMapLayout.isOnBloodRush(tile, layoutRooms, doors, bloodRush)
 }

@@ -15,6 +15,17 @@ object DungeonFloor {
     fun scoreboardNumber(raw: String): Int? =
         ROMAN[raw] ?: raw.takeIf { it.startsWith("M") || it.startsWith("F") }?.substring(1)?.toIntOrNull()
 
+    private val NUMBER_WORDS = listOf("one", "two", "three", "four", "five", "six", "seven")
+
+    /** What /joininstance takes to queue the scoreboard's floor again, like
+     * "master_catacombs_floor_five" for "M5" or "catacombs_entrance" for "E". */
+    fun instanceName(raw: String): String? {
+        if (raw == "E") return "catacombs_entrance"
+        val number = scoreboardNumber(raw)?.takeIf { it in 1..NUMBER_WORDS.size } ?: return null
+        val prefix = if (raw.startsWith("M")) "master_" else ""
+        return "${prefix}catacombs_floor_${NUMBER_WORDS[number - 1]}"
+    }
+
     data class Parsed(val dungeonType: String, val floorIndex: String, val label: String)
 
     fun parse(raw: String): Parsed? {

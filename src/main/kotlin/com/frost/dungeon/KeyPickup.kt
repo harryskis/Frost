@@ -21,6 +21,7 @@ object KeyPickup {
     fun onChat(text: String) {
         val key = ChatParser.parseKeyPickup(text) ?: return
         if (!ModConfig.isKeyPickupEnabled()) return
+        if (!KeyPickupTiming.showsForClass(ModConfig.isKeyPickupBrClassOnly(), FunnyMap.ownClass())) return
         val now = System.currentTimeMillis()
         if (KeyPickupTiming.isSamePickup(lastPickup[key], now)) return
         lastPickup[key] = now

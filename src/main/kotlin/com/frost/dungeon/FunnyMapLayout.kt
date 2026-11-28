@@ -341,6 +341,14 @@ object FunnyMapLayout {
         return rooms.filterValues { it == room }.keys
     }
 
+    /** Whether the room at [tile] is part of the blood rush: on its [path], or with a wither door
+     * of its own, which covers rooms past where the path's been worked out to. */
+    fun isOnBloodRush(tile: GridPos, rooms: Map<GridPos, RoomDatabase.RoomInfo>, doors: Map<MapGap, DoorKind>, path: BloodRushPath?): Boolean {
+        val tiles = roomTiles(tile, rooms)
+        if (path != null && path.tiles.any { it in tiles }) return true
+        return doors.any { (gap, kind) -> kind == DoorKind.WITHER && (gap.tile in tiles || gap.other in tiles) }
+    }
+
     /**
      * [map] cut down to what a player without the world scan would know: only opened rooms are
      * identified, and a room behind one of their doors is just a blank tile, as it is on the

@@ -3,6 +3,7 @@ package com.frost
 import com.frost.api.HypixelApiClient
 import com.frost.config.ModConfig
 import com.frost.dungeon.AimAssist
+import com.frost.dungeon.AutoCroesus
 import com.frost.dungeon.BloodRushAlert
 import com.frost.dungeon.Croesus
 import com.frost.dungeon.DecorationPlayerMatcher
@@ -12,7 +13,9 @@ import com.frost.dungeon.DungeonGrid
 import com.frost.dungeon.FunnyMap
 import com.frost.dungeon.GlassDoors
 import com.frost.dungeon.GridPos
+import com.frost.dungeon.Instaclear
 import com.frost.dungeon.KeyPickup
+import com.frost.dungeon.LagTime
 import com.frost.dungeon.LeapFix
 import com.frost.dungeon.M5AutoUlt
 import com.frost.dungeon.Mimic
@@ -193,12 +196,15 @@ object Frost : ClientModInitializer {
         FunnyMap.register()
         GlassDoors.register()
         Croesus.register()
+        AutoCroesus.register()
         DungeonEsp.register()
         BloodRushAlert.register()
         M5AutoUlt.register()
         LeapFix.register()
         M5Shitters.register()
         Mimic.register()
+        LagTime.register()
+        Instaclear.register()
         TextAlerts.register()
         ChatRegex.register()
         registerCommands()
@@ -498,8 +504,10 @@ object Frost : ClientModInitializer {
         if (ChatParser.isRunSummaryMessage(text) && FunnyMap.inCatacombs) Croesus.onRunComplete()
         if (ChatParser.isBloodDoorOpenedMessage(text) && FunnyMap.inCatacombs) FunnyMap.onBloodDoorOpened()
         Mimic.onChat(text)
+        LagTime.onChat(text)
         if (FunnyMap.inCatacombs && PrinceKill.isKill(text)) FunnyMap.onPrinceKilled()
         KeyPickup.onChat(text)
+        Instaclear.onChat(text)
         if (ChatParser.isDungeonStartMessage(text)) BloodRushAlert.onRunStarted()
         if (ChatParser.isDungeonStartMessage(text) && ModConfig.isDungeonContributionsEnabled()) {
             startNewSession()
@@ -740,6 +748,7 @@ object Frost : ClientModInitializer {
                 session.floor = it
                 M5AutoUlt.onFloor(it)
                 Mimic.onFloor(it)
+                Instaclear.onFloor(it)
             }
             ScoreboardParser.parseSecretsFoundTeamTotal(line)?.let { session.teamSecretsFound = it }
             // Cleared% hits 100 once all rooms are done, which is well before the boss
@@ -894,6 +903,7 @@ object Frost : ClientModInitializer {
             return
         }
         FunnyMap.onDungeonMap(mapState.colors, mapState.decorations)
+        Instaclear.onDungeonMap(mapState.colors)
         val floorNumber = RoomGrid.parseFloorNumber(session.floor)
         val cells = roomGrid.decode(mapState.colors, floorNumber)
         lastFloorNumber = floorNumber

@@ -77,10 +77,20 @@ column's header to collapse it, or use the search bar at the bottom.
   room clear of floors 6 and 7 (it's the only baby zombie there), or by the charm message.
 - **Key Pickup** (`/frost` -> Dungeons -> Key Pickup) - when anyone picks up a wither or blood
   key, **Pickup Notification** shows "Wither Key Picked Up" or "Blood Key Picked Up" on screen,
-  and **Pickup Sound** plays a sound; either can be turned off. Right-click it for **Move
+  and **Pickup Sound** plays a sound; either can be turned off, and **Only on BR Class** keeps both
+  to runs where you're playing Healer, Archer or Mage. Right-click it for **Move
   Notification** (drag it, hold and scroll to resize), **Size**, **Duration**, and a color for
   each key; and for the sound, a searchable list of every Minecraft sound (click one to hear
   it), **Volume**, **Pitch** and **Play Sound** to test it.
+- **Instaclear Detection** (`/frost` -> Dungeons -> Instaclear Detection) - shows "Instacleared"
+  in the middle of the screen when a blood rush room is opened by a wither door before its mobs
+  spawned, so it clears at once and its key never drops. Read from the in-game map, the same way
+  dtMap does, with the world scan saying which rooms are on the blood rush.
+  Right-click it for the **Message**, its **Color** and **Duration**, **Test Message**, an
+  **Instaclear Sound** with its own sound, volume and pitch like Key Pickup's, **Chat
+  Message** to tell your party "[Room name] Instacleared", and **Auto Restart on IC** to queue
+  the same floor again with `/joininstance` once Hypixel's 30 seconds between runs have passed
+  (party leader only).
 - **M5 Shitters** (`/frost` -> Dungeons -> M5 Shitters) - shows the names of players on the
   M5 Shitters list in red, in chat, in Party Finder and in the tab list. Click a party in Party
   Finder, or a red name in chat (like the "joined the dungeon group" message), to see why
@@ -96,6 +106,24 @@ column's header to collapse it, or use the search bar at the bottom.
 - **Croesus** (`/frost` -> Dungeons -> Croesus) - tracks your unopened Croesus chests, with a
   movable HUD showing `Unopened Chests: xx/60` and a big red warning at 55 or more. The real
   count is read in the Dungeon Hub, and each run you finish adds one until you're back there.
+  Its **Auto Croesus** setting claims every run's chests for you: stand next to Croesus and open
+  the menu, and it works from the oldest run to the newest, stopping with a sound and an alert if
+  a run has a Livid Dye so you can open that one yourself. It opens the most profitable chest in
+  each run by live prices (the Bazaar's
+  instant-sell price, or the lowest BIN; junk nobody buys counts as nothing), right-clicking
+  Croesus again each time a chest closes the menu. Under **Auto Croesus Settings**, **Use Dungeon
+  Chest Key** also opens the second chest with a key when that makes more than a key sells for on
+  the Bazaar plus the **Key Profit Threshold**; **Click Delay** sets the pace, **Refresh Prices**
+  says what a key sells for, and **Ignored Drops** lists every drop it knows of, each to count at
+  its price or ignore as worth nothing (handy on ironman), with a search box to find one or type
+  in one it hasn't seen yet. Nothing is ignored unless you choose it. It skips a run with loot it can't price, for you to open
+  yourself, and closing the menu stops it. It clicks menus for you, which Hypixel's rules don't
+  allow.
+- **Lag Time** (`/frost` -> Dungeons -> Lag Time) - when a run ends, a chat line tells you how much
+  time the server lost to lag and how long the run really took, like `Time lost to lag: 5.0s
+  (Real Time 1m 13.3s)`. It compares the server's own tick clock (from its time packets) with real
+  time, from Mort's "Good luck." to the boss's defeat, and is printed under the end-of-run
+  summary. Green under a second, yellow under five, red above that.
 - **Chat Regex** (`/frost` -> QoL -> Chat Regex) - reacts to chat messages you choose. Add a
   rule, type the message to watch for (like `A Wither Key was picked up` - it matches anywhere in
   a line, ignoring case and colors), and pick what happens: text on screen, with its own

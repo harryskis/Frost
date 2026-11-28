@@ -50,4 +50,15 @@ class DungeonFloorTest {
         assertNull(DungeonFloor.parse("f"))
         assertNull(DungeonFloor.parse("floor7"))
     }
+
+    @Test
+    fun `the scoreboard's floor turns into the instance to queue it again`() {
+        assertEquals("master_catacombs_floor_five", DungeonFloor.instanceName("M5"))
+        assertEquals("catacombs_floor_seven", DungeonFloor.instanceName("F7"))
+        assertEquals("catacombs_floor_seven", DungeonFloor.instanceName("VII"))
+        assertEquals("catacombs_floor_one", DungeonFloor.instanceName("I"))
+        assertEquals("catacombs_entrance", DungeonFloor.instanceName("E"))
+        assertNull(DungeonFloor.instanceName("M8"))
+        assertNull(DungeonFloor.instanceName("Hub"))
+    }
 }

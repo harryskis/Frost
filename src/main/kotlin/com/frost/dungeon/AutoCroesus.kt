@@ -1,0 +1,415 @@
+package com.frost.dungeon
+
+import com.frost.api.SkyblockPrices
+import com.frost.config.ModConfig
+import com.frost.gui.TextAlerts
+import com.frost.util.Sounds
+import com.frost.util.TextUtils
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
+import net.minecraft.ChatFormatting
+import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
+import net.minecraft.core.component.DataComponents
+import net.minecraft.network.chat.Component
+import net.minecraft.network.chat.FormattedText
+import net.minecraft.network.chat.Style
+import net.minecraft.network.chat.TextColor
+import net.minecraft.world.InteractionHand
+import net.minecraft.world.entity.Entity
+import net.minecraft.world.entity.LivingEntity
+import net.minecraft.world.entity.decoration.ArmorStand
+import net.minecraft.world.inventory.AbstractContainerMenu
+import net.minecraft.world.inventory.ContainerInput
+import net.minecraft.world.item.ItemStack
+import net.minecraft.world.item.Items
+import net.minecraft.world.phys.EntityHitResult
+import java.util.Optional
+import java.util.concurrent.CompletableFuture
+import kotlin.math.abs
+
+/**
+ * Auto Croesus: opening the Croesus menu with this on claims every run's chests by itself, oldest
+ * run first, and stops the moment one has a Livid Dye in it. For each run it opens the most
+ * profitable chest, and with Use Dungeon Chest Key, the next most
+ * profitable too when that beats the key's live price by the Key Profit Threshold (see
+ * [CroesusLoot.plan]). Opening a chest closes the menu, so it right-clicks the Croesus NPC to
+ * open it again - it has to be in reach - and a keyed chest means going back into the same run.
+ *
+ * Closing the menu yourself stops it. So does anything it doesn't expect - a menu that doesn't
+ * change after a click, or loot it can't price, which leaves that run for you to open yourself.
+ */
+object AutoCroesus {
+    private val CROESUS_TITLE = Regex("^(?:\\(\\d+/\\d+\\) )?Croesus$")
+    private val RUN_TITLE = Regex("^(?:Master )?Catacombs - (?:Floor [IVX]+|Entrance)$")
+    private val CHEST_TITLE = Regex("^(Wood|Gold|Diamond|Emerald|Obsidian|Bedrock)(?: Chest)?$")
+    private val PAGE = Regex("^Page (\\d+)$")
+    private val FLOOR = Regex("^Floor ([IVX]+)$")
+
+    // Where runs are listed in the main menu, and its page arrows. In a run, the back arrow and
+    // the chests in the rows above it; in a chest, the button that opens it.
+    private val RUN_SLOTS = (1..4).flatMap { row -> (row * 9 + 1..row * 9 + 7) }
+    private const val PREVIOUS_PAGE_SLOT = 45
+    private const val NEXT_PAGE_SLOT = 53
+    private const val BACK_SLOT = 30
+    private const val CHEST_SLOTS = 27
+    private const val OPEN_SLOT = 31
+
+    private const val SETTLE_MILLIS = 150L
+    private const val CLOSED_MILLIS = 1000L
+    private const val REOPEN_RETRY_MILLIS = 1500L
+    private const val REOPEN_TRIES = 3
+    private const val NPC_SEARCH_DISTANCE = 10.0
+    private const val NPC_UNDER_NAME = 1.0
+    private const val CROESUS_NAME = "Croesus"
+    private const val MIN_STUCK_MILLIS = 6000L
+    private const val NOT_OPENED = "No chests opened yet!"
+    private const val OPEN_BUTTON = "Open Reward Chest"
+
+    private enum class Stage { CHOOSING, FIRST, KEY }
+
+    // A run is told apart by its tooltip, rather than where it's listed, which can shift.
+    private class Target(val page: Int, val slot: Int, val floor: String, val identity: String) {
+        var plan: CroesusLoot.Plan? = null
+        var stage = Stage.CHOOSING
+    }
+
+    private var running = false
+    private var target: Target? = null
+    private var prices: CompletableFuture<Boolean>? = null
+    private val skipped = mutableSetOf<String>()
+    private var claimed = 0
+
+    // The page of runs being worked through, from the last back to the first.
+    private var workingPage = Int.MAX_VALUE
+
+    // The menu's contents as last seen, when they last changed, and what was showing when it last
+    // clicked: a click waits for the next menu to arrive and settle.
+    private var signature: String? = null
+    private var stableSince = 0L
+    private var clickedOn: String? = null
+    private var lastClickAt = 0L
+    private var lastProgressAt = 0L
+    private var closedSince = 0L
+
+    // Set once a chest has been opened, which closes the menu: until it's open again, the NPC is
+    // clicked every so often, a few times at most.
+    private var reopening = false
+    private var reopenTries = 0
+    private var lastReopenAt = 0L
+
+    // The Croesus menu that was open when it last stopped, so finishing doesn't start it again.
+    private var stoppedOnContainer = -1
+
+    fun register() {
+        ClientTickEvents.END_CLIENT_TICK.register(::onTick)
+    }
+
+    private fun onTick(client: Minecraft) {
+        val screen = client.gui.screen() as? AbstractContainerScreen<*>
+        val title = screen?.title?.string?.let(TextUtils::stripFormatting)
+        if (!running) {
+            if (screen != null && ModConfig.isAutoCroesusActive() && title != null && CROESUS_TITLE.matches(title) && screen.menu.containerId != stoppedOnContainer) start()
+            return
+        }
+        if (!ModConfig.isAutoCroesusActive()) return stop(null)
+        val now = System.currentTimeMillis()
+        if (screen == null || title == null) {
+            if (reopening) return reopen(client, now)
+            if (closedSince == 0L) closedSince = now
+            if (now - closedSince > CLOSED_MILLIS) stop("§7Stopped - the menu was closed.")
+            return
+        }
+        closedSince = 0L
+        // The chest's own menu stays a moment before it closes, so only Croesus's counts as reopened.
+        if (reopening && CROESUS_TITLE.matches(title)) {
+            reopening = false
+            reopenTries = 0
+        }
+        if (now - lastProgressAt > maxOf(MIN_STUCK_MILLIS, ModConfig.getAutoCroesusDelay() * 6L)) return stop("§cStopped - $title didn't change after a click.")
+
+        val loading = prices
+        if (loading != null) {
+            if (!loading.isDone) return
+            prices = null
+            if (!loading.join()) return stop("§cCouldn't get prices from the Bazaar, so nothing was claimed.")
+        }
+
+        val menu = screen.menu
+        val current = "${menu.containerId}|$title|" + (0 until CHEST_SLOTS * 2).joinToString(",") { slotName(menu, it) }
+        if (current != signature) {
+            signature = current
+            stableSince = now
+            return
+        }
+        if (now - stableSince < SETTLE_MILLIS || now - lastClickAt < ModConfig.getAutoCroesusDelay() || current == clickedOn) return
+
+        when {
+            CROESUS_TITLE.matches(title) -> onCroesus(menu)
+            RUN_TITLE.matches(title) -> onRun(menu)
+            CHEST_TITLE.matches(title) -> onChest(menu)
+            else -> stop("§7Stopped - left the Croesus menu.")
+        }
+    }
+
+    /** Right-clicks Croesus to open the menu again after a chest, once the click delay has passed. */
+    private fun reopen(client: Minecraft, now: Long) {
+        if (now - lastClickAt < ModConfig.getAutoCroesusDelay() || now - lastReopenAt < REOPEN_RETRY_MILLIS) return
+        if (reopenTries >= REOPEN_TRIES) return stop("§cStopped - Croesus didn't open again.")
+        val player = client.player ?: return stop(null)
+        val npc = findCroesus(client) ?: return stop("§cStopped - couldn't find Croesus nearby to open the menu again.")
+        if (!player.isWithinEntityInteractionRange(npc, 0.0)) return stop("§cStopped - stand closer to Croesus so it can open the menu again.")
+        client.gameMode?.interact(player, npc, EntityHitResult(npc), InteractionHand.MAIN_HAND) ?: return stop(null)
+        reopenTries++
+        lastReopenAt = now
+        lastProgressAt = now
+    }
+
+    /** The Croesus NPC: the entity standing under the floating "Croesus" name, which is an armor
+     * stand of its own. */
+    private fun findCroesus(client: Minecraft): Entity? {
+        val level = client.level ?: return null
+        val player = client.player ?: return null
+        val entities = level.entitiesForRendering().toList()
+        val nameTag = entities.firstOrNull { entity ->
+            entity is ArmorStand && entity.distanceTo(player) < NPC_SEARCH_DISTANCE &&
+                entity.customName?.string?.let(TextUtils::stripFormatting)?.trim() == CROESUS_NAME
+        } ?: return null
+        return entities
+            .filter { it !is ArmorStand && it !== player && it is LivingEntity }
+            .filter { abs(it.x - nameTag.x) < NPC_UNDER_NAME && abs(it.z - nameTag.z) < NPC_UNDER_NAME }
+            .minByOrNull { it.distanceTo(nameTag) }
+    }
+
+    private fun start() {
+        running = true
+        target = null
+        skipped.clear()
+        claimed = 0
+        workingPage = Int.MAX_VALUE
+        signature = null
+        clickedOn = null
+        closedSince = 0L
+        reopening = false
+        reopenTries = 0
+        lastReopenAt = 0L
+        lastProgressAt = System.currentTimeMillis()
+        if (!SkyblockPrices.isFresh) {
+            tell("§7Getting prices...")
+            prices = SkyblockPrices.refresh()
+        }
+    }
+
+    private fun stop(message: String?) {
+        running = false
+        target = null
+        prices = null
+        reopening = false
+        stoppedOnContainer = (Minecraft.getInstance().gui.screen() as? AbstractContainerScreen<*>)?.menu?.containerId ?: -1
+        message?.let(::tell)
+    }
+
+    private fun onCroesus(menu: AbstractContainerMenu) {
+        val page = currentPage(menu)
+        // Back for the chest that needs a key, which is only openable once the first has been.
+        target?.takeIf { it.stage == Stage.FIRST && it.plan?.withKey != null }?.let { run ->
+            if (page == run.page) {
+                run.stage = Stage.KEY
+                click(menu, run.slot)
+            } else {
+                click(menu, if (page < run.page) NEXT_PAGE_SLOT else PREVIOUS_PAGE_SLOT)
+            }
+            return
+        }
+        target = null
+
+        // Runs are listed newest first, so the oldest are at the end of the last page: work back
+        // from there. The menu reopens on page 1 after every chest, so this goes back each time.
+        if (page < workingPage) {
+            if (hasArrow(menu, NEXT_PAGE_SLOT)) return click(menu, NEXT_PAGE_SLOT)
+            workingPage = page
+        }
+        if (page > workingPage) return click(menu, PREVIOUS_PAGE_SLOT)
+
+        for (slot in RUN_SLOTS.reversed()) {
+            val stack = menu.getSlot(slot).item
+            if (stack.item != Items.PLAYER_HEAD) continue
+            val lore = plainLore(stack)
+            val identity = stack.hoverName.string + "|" + lore.joinToString("|")
+            if (NOT_OPENED !in lore || identity in skipped) continue
+            target = Target(page, slot, floorLabel(stack, lore), identity)
+            click(menu, slot)
+            return
+        }
+        if (page > 1 && hasArrow(menu, PREVIOUS_PAGE_SLOT)) {
+            workingPage = page - 1
+            return click(menu, PREVIOUS_PAGE_SLOT)
+        }
+        stop(if (claimed == 0) "§7No chests left to claim." else "§aClaimed every run's chests.")
+    }
+
+    private fun hasArrow(menu: AbstractContainerMenu, slot: Int) = menu.getSlot(slot).item.item == Items.ARROW
+
+    private fun onRun(menu: AbstractContainerMenu) {
+        val run = target ?: return stop("§cStopped - opened a run it didn't choose.")
+        when (run.stage) {
+            Stage.CHOOSING -> choose(menu, run)
+            Stage.KEY -> {
+                val keyed = run.plan?.withKey ?: return stop(null)
+                // Found again by where it was listed, so make sure it's the same run: one chest
+                // opened, and the planned one waiting on a key.
+                val chests = readChests(menu)
+                val same = chests.any { it.opened } && chests.any { it.slot == keyed.chest.slot && it.name == keyed.chest.name && it.needsKey }
+                if (!same) return skipRun(menu, run, "couldn't find it again to use the key")
+                tell("§7Using a §9Dungeon Chest Key §7on §f${keyed.chest.name}§7 (${CroesusLoot.formatCoins(keyed.profit)} before the key).")
+                click(menu, keyed.chest.slot)
+            }
+            // Opening a chest closes the menu, so this shouldn't come up.
+            Stage.FIRST -> skipRun(menu, run, null)
+        }
+    }
+
+    private fun choose(menu: AbstractContainerMenu, run: Target) {
+        // Never back into this run, even if opening it doesn't work out.
+        skipped += run.identity
+        val chests = readChests(menu)
+        if (chests.isEmpty()) return skipRun(menu, run, "couldn't read its chests")
+        ModConfig.rememberSeenCroesusDrops(chests.flatMap { chest -> chest.loot.map { CroesusDrops.dropName(it.plain) } })
+        val ignored = ModConfig.getIgnoredCroesusDrops()
+        // Rare enough that you'll want to open it yourself, so stop right here in its run -
+        // unless it's been ignored.
+        chests.firstOrNull { chest -> LIVID_DYE !in ignored && chest.loot.any { LIVID_DYE in it.plain } }?.let { chest ->
+            Sounds.play(LIVID_DYE_SOUND, LOUD, NORMAL_PITCH)
+            TextAlerts.show(this, "Livid Dye!", LIVID_DYE_COLOR, ALERT_X, ALERT_Y, ALERT_SIZE, ALERT_MILLIS)
+            return stop("§d§lLivid Dye §r§7in the §f${chest.name}§7 chest of a ${run.floor} run! Stopped here so you can open it yourself.")
+        }
+        val priced = chests.filterNot { it.opened }.map { chest ->
+            val (result, unpriced) = CroesusLoot.price(chest, SkyblockPriceSource, ignored)
+            result ?: return skipRun(menu, run, "couldn't price \"$unpriced\" in the ${chest.name} chest")
+        }
+        val plan = CroesusLoot.plan(
+            priced,
+            SkyblockPrices.bazaarSellPrice(KEY_ID),
+            ModConfig.isAutoCroesusUseKeyEnabled(),
+            ModConfig.getAutoCroesusKeyExtra() * THOUSAND,
+        ) ?: return skipRun(menu, run, "every chest would lose coins")
+        run.plan = plan
+        run.stage = Stage.FIRST
+        claimed++
+        tell("§7${run.floor}: opening §f${plan.first.chest.name}§7 (${CroesusLoot.formatCoins(plan.first.profit)} profit).")
+        click(menu, plan.first.chest.slot)
+    }
+
+    private fun skipRun(menu: AbstractContainerMenu, run: Target, reason: String?) {
+        reason?.let { tell("§eSkipped a ${run.floor} run - $it. Open it yourself.") }
+        target = null
+        if (menu.getSlot(BACK_SLOT).item.item != Items.ARROW) return stop("§cStopped - couldn't find the way back.")
+        click(menu, BACK_SLOT)
+    }
+
+    private fun onChest(menu: AbstractContainerMenu) {
+        val button = TextUtils.stripFormatting(menu.getSlot(OPEN_SLOT).item.hoverName.string)
+        if (!button.contains(OPEN_BUTTON)) return stop("§cStopped - couldn't find the Open Reward Chest button.")
+        val run = target
+        if (run != null && (run.stage == Stage.KEY || run.plan?.withKey == null)) target = null
+        click(menu, OPEN_SLOT)
+        reopening = true
+        reopenTries = 0
+        lastReopenAt = 0L
+    }
+
+    private fun readChests(menu: AbstractContainerMenu): List<CroesusLoot.Chest> = (0 until CHEST_SLOTS).mapNotNull { slot ->
+        val stack = menu.getSlot(slot).item
+        val name = TextUtils.stripFormatting(stack.hoverName.string)
+        if (name !in CroesusLoot.CHEST_NAMES) return@mapNotNull null
+        val lore = stack.get(DataComponents.LORE)?.lines().orEmpty()
+        CroesusLoot.readChest(slot, name, lore.map { TextUtils.stripFormatting(it.string) }, lore.map(::formatted))
+    }
+
+    private fun click(menu: AbstractContainerMenu, slot: Int) {
+        val client = Minecraft.getInstance()
+        val player = client.player ?: return stop(null)
+        client.gameMode?.handleContainerInput(menu.containerId, slot, 0, ContainerInput.PICKUP, player) ?: return stop(null)
+        val now = System.currentTimeMillis()
+        clickedOn = signature
+        lastClickAt = now
+        lastProgressAt = now
+    }
+
+    /** Which page of runs is showing: each arrow's tooltip names the page it goes to. */
+    private fun currentPage(menu: AbstractContainerMenu): Int {
+        fun arrowPage(slot: Int): Int? {
+            val stack = menu.getSlot(slot).item
+            if (stack.item != Items.ARROW) return null
+            return plainLore(stack).firstNotNullOfOrNull { PAGE.matchEntire(it)?.groupValues?.get(1)?.toIntOrNull() }
+        }
+        arrowPage(NEXT_PAGE_SLOT)?.let { return it - 1 }
+        arrowPage(PREVIOUS_PAGE_SLOT)?.let { return it + 1 }
+        return 1
+    }
+
+    /** Like "M5" or "F7", for the chat lines. */
+    private fun floorLabel(stack: ItemStack, lore: List<String>): String {
+        val mode = if (TextUtils.stripFormatting(stack.hoverName.string).startsWith("Master")) "M" else "F"
+        val numeral = lore.firstNotNullOfOrNull { FLOOR.matchEntire(it)?.groupValues?.get(1) } ?: return "Entrance"
+        return mode + (DungeonFloor.scoreboardNumber(numeral) ?: numeral)
+    }
+
+    private fun slotName(menu: AbstractContainerMenu, slot: Int): String =
+        if (slot < menu.slots.size) menu.getSlot(slot).item.hoverName.string else ""
+
+    private fun plainLore(stack: ItemStack): List<String> =
+        stack.get(DataComponents.LORE)?.lines().orEmpty().map { TextUtils.stripFormatting(it.string) }
+
+    private val COLOR_CODES: Map<TextColor, Char> = "0123456789abcdef"
+        .mapNotNull { code -> ChatFormatting.getByCode(code)?.let(TextColor::fromLegacyFormat)?.let { it to code } }
+        .toMap()
+
+    /** A line with its colors as § codes, which is how a pet's rarity shows. */
+    private fun formatted(line: Component): String {
+        val out = StringBuilder()
+        line.visit(FormattedText.StyledContentConsumer<Unit> { style, text ->
+            style.color?.let { COLOR_CODES[it] }?.let { out.append('§').append(it) }
+            if (style.isBold) out.append("§l")
+            out.append(text)
+            Optional.empty()
+        }, Style.EMPTY)
+        return out.toString()
+    }
+
+    private fun tell(text: String) {
+        Minecraft.getInstance().player?.sendSystemMessage(Component.literal(TextUtils.FROST_TAG + text))
+    }
+
+    /** The live key price, for the menu's Refresh Prices button. */
+    fun refreshPrices() {
+        tell("§7Getting prices...")
+        SkyblockPrices.refresh().thenAccept { ok ->
+            Minecraft.getInstance().execute {
+                val key = SkyblockPrices.bazaarSellPrice(KEY_ID)
+                when {
+                    !ok -> tell("§cCouldn't get prices from the Bazaar.")
+                    key == null -> tell("§eGot prices, but the Bazaar has no Dungeon Chest Key price right now.")
+                    else -> tell("§7A §9Dungeon Chest Key §7sells for §f${CroesusLoot.formatCoins(key.toLong())}§7, so one is used when the second chest makes at least §f${CroesusLoot.formatCoins(key.toLong() + ModConfig.getAutoCroesusKeyExtra() * THOUSAND)}§7.")
+                }
+            }
+        }
+    }
+
+    private object SkyblockPriceSource : CroesusLoot.Prices {
+        override fun value(id: String): Double? = SkyblockPrices.value(id)
+        override fun idForName(name: String): String? = SkyblockPrices.idForName(name)
+    }
+
+    private const val LIVID_DYE = "Livid Dye"
+    private const val LIVID_DYE_SOUND = "minecraft:entity.player.levelup"
+    private const val LIVID_DYE_COLOR = 0xFFFF55FF.toInt()
+    private const val LOUD = 100
+    private const val NORMAL_PITCH = 100
+    private const val ALERT_X = 0.5f
+    private const val ALERT_Y = 0.35f
+    private const val ALERT_SIZE = 400
+    private const val ALERT_MILLIS = 6000L
+
+    private const val KEY_ID = "DUNGEON_CHEST_KEY"
+    private const val THOUSAND = 1000L
+}

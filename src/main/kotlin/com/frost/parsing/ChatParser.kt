@@ -35,7 +35,13 @@ object ChatParser {
     // Sent after a spirit leap - confirmed on a live run ("You have teleported to weepcore!").
     private val LEAP_TELEPORT = Regex("^You have teleported to (\\w{1,16})!$")
 
+    // Sent when a party queues into a run, framed by lines of dashes - confirmed on a live run
+    // ("[VIP+] guans entered MM The Catacombs, Floor V!"). A line of its own, so a player typing it
+    // can't set it off, as their own name would come first.
+    private val DUNGEON_ENTERED = Regex("(?m)^(?:\\[[^]]+] )?\\w{1,16} entered (?:MM )?The Catacombs, (?:Floor [IVX]+|Entrance)!$")
+
     fun isDungeonStartMessage(rawText: String): Boolean = DUNGEON_START.matches(rawText.trim())
+    fun isDungeonEnteredMessage(rawText: String): Boolean = DUNGEON_ENTERED.containsMatchIn(rawText)
     fun isBossDefeatedMessage(rawText: String): Boolean = BOSS_DEFEATED.matches(rawText.trim())
 
     /** The heading of the summary shown when a run is finished. Matched whole, so a player can't
