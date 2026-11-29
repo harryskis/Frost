@@ -24,6 +24,10 @@ class FunnyMapLayoutTest {
         assertTrue(FunnyMapLayout.isJoinedGap(cathedral, null, wasJoined = false) { true })
         assertTrue(FunnyMapLayout.isJoinedGap(null, null, wasJoined = true) { false })
         assertFalse(FunnyMapLayout.isJoinedGap(null, cathedral, wasJoined = false) { false })
+        // A one-tile room built out to its edge, like some entrances, is still never joined.
+        val entrance = RoomDatabase.RoomInfo("Entrance", "ENTRANCE", "1x1")
+        assertFalse(FunnyMapLayout.isJoinedGap(entrance, null, wasJoined = true) { true })
+        assertFalse(FunnyMapLayout.isJoinedGap(null, entrance, wasJoined = false) { true })
     }
 
     @Test

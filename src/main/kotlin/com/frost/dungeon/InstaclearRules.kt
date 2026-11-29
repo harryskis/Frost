@@ -23,7 +23,7 @@ object InstaclearRules {
     }
 
     /** The chat line for an instaclear, with the room's name if it's known. */
-    fun chatMessage(roomName: String?): String = "[${roomName ?: "Unknown Room"}] Instacleared"
+    fun chatMessage(roomName: String?): String = "[Frost] ${roomName ?: "Unknown Room"} Instacleared"
 
     /** When a new run can be queued: 30 seconds after the last one was made, from whichever is later
      * of its "entered The Catacombs" message and loading into it, as the message can come either side

@@ -146,6 +146,9 @@ object FunnyMapLayout {
     /** The heights a door's blocks fill, floor to ceiling. */
     val DOOR_OPENING_Y = 69..72
 
+    /** The shape of a room that fills just one tile. */
+    const val ONE_BY_ONE = "1x1"
+
     val tiles: List<GridPos> = (0 until GRID_SIZE).flatMap { z -> (0 until GRID_SIZE).map { x -> GridPos(x, z) } }
 
     /** Every gap between two adjacent tiles on the grid. */
@@ -236,9 +239,11 @@ object FunnyMapLayout {
      * identified that's certain: the same room or not. Until then it goes by [wasJoined] or blocks
      * found [spansRoom] along the gap - which a room built out to its edge can fake, turning a
      * real door, even a wither door, into floor. That's why identified sides always win: a gap
-     * between two different rooms is read again as the door it is.
+     * between two different rooms is read again as the door it is. A one-tile room - the entrance,
+     * say, which can be built out to its edges - is never joined to anything.
      */
     fun isJoinedGap(first: RoomDatabase.RoomInfo?, second: RoomDatabase.RoomInfo?, wasJoined: Boolean, spansRoom: () -> Boolean): Boolean {
+        if (first?.shape == ONE_BY_ONE || second?.shape == ONE_BY_ONE) return false
         if (first != null && second != null) return first == second
         return wasJoined || spansRoom()
     }

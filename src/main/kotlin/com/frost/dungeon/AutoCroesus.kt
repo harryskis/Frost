@@ -45,9 +45,8 @@ object AutoCroesus {
     private val PAGE = Regex("^Page (\\d+)$")
     private val FLOOR = Regex("^Floor ([IVX]+)$")
 
-    // Where runs are listed in the main menu, and its page arrows. In a run, the back arrow and
+    // The main menu's page arrows (runs are listed in [CroesusLoot.RUN_ORDER]). In a run, the back arrow and
     // the chests in the rows above it; in a chest, the button that opens it.
-    private val RUN_SLOTS = (1..4).flatMap { row -> (row * 9 + 1..row * 9 + 7) }
     private const val PREVIOUS_PAGE_SLOT = 45
     private const val NEXT_PAGE_SLOT = 53
     private const val BACK_SLOT = 30
@@ -67,8 +66,8 @@ object AutoCroesus {
 
     private enum class Stage { CHOOSING, FIRST, KEY }
 
-    // A run is told apart by its tooltip, rather than where it's listed, which can shift.
-    private class Target(val page: Int, val slot: Int, val floor: String, val identity: String) {
+    // The run being claimed, by where it's listed.
+    private class Target(val page: Int, val slot: Int, val floor: String) {
         var plan: CroesusLoot.Plan? = null
         var stage = Stage.CHOOSING
     }
@@ -76,11 +75,13 @@ object AutoCroesus {
     private var running = false
     private var target: Target? = null
     private var prices: CompletableFuture<Boolean>? = null
-    private val skipped = mutableSetOf<String>()
     private var claimed = 0
 
-    // The page of runs being worked through, from the last back to the first.
-    private var workingPage = Int.MAX_VALUE
+    // Where it's got to: a page, null until the last one has been found, and how far along
+    // [CroesusLoot.RUN_ORDER] on it. Every slot is looked at once, from the last page's bottom
+    // right back to the first page's top left - oldest run first.
+    private var cursorPage: Int? = null
+    private var cursor = 0
 
     // The menu's contents as last seen, when they last changed, and what was showing when it last
     // clicked: a click waits for the next menu to arrive and settle.
@@ -144,7 +145,7 @@ object AutoCroesus {
         if (now - stableSince < SETTLE_MILLIS || now - lastClickAt < ModConfig.getAutoCroesusDelay() || current == clickedOn) return
 
         when {
-            CROESUS_TITLE.matches(title) -> onCroesus(menu)
+            CROESUS_TITLE.matches(title) -> onCroesus(menu, title)
             RUN_TITLE.matches(title) -> onRun(menu)
             CHEST_TITLE.matches(title) -> onChest(menu)
             else -> stop("§7Stopped - left the Croesus menu.")
@@ -183,9 +184,9 @@ object AutoCroesus {
     private fun start() {
         running = true
         target = null
-        skipped.clear()
         claimed = 0
-        workingPage = Int.MAX_VALUE
+        cursorPage = null
+        cursor = 0
         signature = null
         clickedOn = null
         closedSince = 0L
@@ -208,43 +209,58 @@ object AutoCroesus {
         message?.let(::tell)
     }
 
-    private fun onCroesus(menu: AbstractContainerMenu) {
-        val page = currentPage(menu)
+    private fun onCroesus(menu: AbstractContainerMenu, title: String) {
+        // The title says which page this is when there's more than one; the arrows are the backup.
+        val titlePage = CroesusLoot.croesusPage(title)
+        val page = titlePage?.first ?: currentPage(menu)
         // Back for the chest that needs a key, which is only openable once the first has been.
         target?.takeIf { it.stage == Stage.FIRST && it.plan?.withKey != null }?.let { run ->
             if (page == run.page) {
                 run.stage = Stage.KEY
                 click(menu, run.slot)
             } else {
-                click(menu, if (page < run.page) NEXT_PAGE_SLOT else PREVIOUS_PAGE_SLOT)
+                turnPage(menu, page < run.page)
             }
             return
         }
         target = null
 
-        // Runs are listed newest first, so the oldest are at the end of the last page: work back
-        // from there. The menu reopens on page 1 after every chest, so this goes back each time.
-        if (page < workingPage) {
-            if (hasArrow(menu, NEXT_PAGE_SLOT)) return click(menu, NEXT_PAGE_SLOT)
-            workingPage = page
-        }
-        if (page > workingPage) return click(menu, PREVIOUS_PAGE_SLOT)
+        // Start on the last page, where the oldest runs are.
+        val startPage = cursorPage ?: when {
+            titlePage != null -> titlePage.second
+            hasArrow(menu, NEXT_PAGE_SLOT) -> return click(menu, NEXT_PAGE_SLOT)
+            else -> page
+        }.also { cursorPage = it; cursor = 0 }
+        // The menu reopens on the first page after every chest, so this goes back each time.
+        if (page != startPage) return turnPage(menu, page < startPage)
 
-        for (slot in RUN_SLOTS.reversed()) {
+        // A run's tooltip comes with it; one without has only half arrived, so wait for it.
+        if (CroesusLoot.RUN_ORDER.any { menu.getSlot(it).item.item == Items.PLAYER_HEAD && plainLore(menu.getSlot(it).item).isEmpty() }) return
+
+        while (cursor < CroesusLoot.RUN_ORDER.size) {
+            val slot = CroesusLoot.RUN_ORDER[cursor]
+            // Moves on now, so a run is never chosen twice, whether or not it works out.
+            cursor++
             val stack = menu.getSlot(slot).item
             if (stack.item != Items.PLAYER_HEAD) continue
             val lore = plainLore(stack)
-            val identity = stack.hoverName.string + "|" + lore.joinToString("|")
-            if (NOT_OPENED !in lore || identity in skipped) continue
-            target = Target(page, slot, floorLabel(stack, lore), identity)
+            if (NOT_OPENED !in lore) continue
+            target = Target(page, slot, floorLabel(stack, lore))
             click(menu, slot)
             return
         }
-        if (page > 1 && hasArrow(menu, PREVIOUS_PAGE_SLOT)) {
-            workingPage = page - 1
-            return click(menu, PREVIOUS_PAGE_SLOT)
+        if (startPage > 1) {
+            cursorPage = startPage - 1
+            cursor = 0
+            return turnPage(menu, forward = false)
         }
         stop(if (claimed == 0) "§7No chests left to claim." else "§aClaimed every run's chests.")
+    }
+
+    private fun turnPage(menu: AbstractContainerMenu, forward: Boolean) {
+        val slot = if (forward) NEXT_PAGE_SLOT else PREVIOUS_PAGE_SLOT
+        if (!hasArrow(menu, slot)) return stop("§cStopped - couldn't find the page arrow.")
+        click(menu, slot)
     }
 
     private fun hasArrow(menu: AbstractContainerMenu, slot: Int) = menu.getSlot(slot).item.item == Items.ARROW
@@ -269,8 +285,6 @@ object AutoCroesus {
     }
 
     private fun choose(menu: AbstractContainerMenu, run: Target) {
-        // Never back into this run, even if opening it doesn't work out.
-        skipped += run.identity
         val chests = readChests(menu)
         if (chests.isEmpty()) return skipRun(menu, run, "couldn't read its chests")
         ModConfig.rememberSeenCroesusDrops(chests.flatMap { chest -> chest.loot.map { CroesusDrops.dropName(it.plain) } })

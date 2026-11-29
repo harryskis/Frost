@@ -129,4 +129,15 @@ class DungeonMapReaderTest {
         val colors = mapWith(layout, GridPos(0, 0) to entrance)
         assertEquals(setOf(GridPos(0, 0)), assertNotNull(DungeonMapReader.openedTiles(colors, layout)))
     }
+
+    @Test
+    fun `the entrance's sides with nothing drawn behind them have no door`() {
+        val layout = DungeonMapReader.PixelLayout(16, 5, 5)
+        // Entrance at (2, 5), with a gray room through its door to the left and a real room above.
+        val colors = mapWith(layout, GridPos(2, 5) to entrance, GridPos(1, 5) to gray, GridPos(2, 4) to normal)
+        // Only the right side is blank; the bottom row has nothing below it on the grid.
+        assertEquals(setOf(MapGap(GridPos(2, 5), horizontal = true)), DungeonMapReader.entranceWalls(colors, layout))
+        // No entrance on the map, nothing to go by.
+        assertEquals(emptySet(), DungeonMapReader.entranceWalls(mapWith(layout, GridPos(1, 5) to gray), layout))
+    }
 }

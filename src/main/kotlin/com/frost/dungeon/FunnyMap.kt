@@ -80,6 +80,9 @@ object FunnyMap {
     private val loadedGaps = mutableSetOf<MapGap>()
     private val joinedGaps = mutableSetOf<MapGap>()
 
+    // The entrance's sides the in-game map shows no door on, from its latest read.
+    private var entranceWalls: Set<MapGap> = emptySet()
+
     /** The fairy room's unopened ways out, for Fairy Door ESP. */
     var fairyExitDoors: List<MapGap> = emptyList()
         private set
@@ -136,6 +139,7 @@ object FunnyMap {
         val layout = mapLayout ?: DungeonMapReader.findLayout(colors)?.also { mapLayout = it } ?: return
         teammateMarkers = matchMarkers(decorations, layout)
         opened += DungeonMapReader.openedTiles(colors, layout)
+        entranceWalls = DungeonMapReader.entranceWalls(colors, layout)
         // A room never un-finishes, so a tile that has shown green keeps it.
         for ((tile, checkmark) in DungeonMapReader.checkmarks(colors, layout)) {
             if (tileCheckmarks[tile] != MapCheckmark.GREEN) tileCheckmarks[tile] = checkmark
@@ -234,6 +238,7 @@ object FunnyMap {
             fairyExitDoors = emptyList()
             loadedGaps.clear()
             joinedGaps.clear()
+            entranceWalls = emptySet()
             BloodRushAlert.reset()
             mapLayout = null
             partyNames = emptySet()
@@ -284,6 +289,12 @@ object FunnyMap {
         for (gap in FunnyMapLayout.gaps) {
             val (x, z) = FunnyMapLayout.gapColumn(gap)
             if (WorldRoomScanner.isColumnLoaded(level, x, z)) loadedGaps += gap
+            // The map says there's no door here, whatever blocks the entrance is built out with.
+            if (gap in entranceWalls) {
+                joinedGaps -= gap
+                doors.remove(gap)
+                continue
+            }
             // Part of a room rather than a door, even where a room's middle is air or happens to
             // have door-colored blocks in it.
             if (FunnyMapLayout.isJoinedGap(rooms[gap.tile], rooms[gap.other], gap in joinedGaps) { spansRoom(level, gap) }) {
@@ -291,7 +302,8 @@ object FunnyMap {
                 doors[gap] = DoorKind.NORMAL
                 continue
             }
-            joinedGaps -= gap
+            // Once thought part of a room, which made it a door it may not be: read it afresh.
+            if (joinedGaps.remove(gap)) doors.remove(gap)
             // A special door is final. A normal one might still be upgraded if it was first
             // read before its blocks arrived, so it's worth re-reading.
             if (doors[gap].let { it != null && it != DoorKind.NORMAL }) continue

@@ -88,7 +88,7 @@ column's header to collapse it, or use the search bar at the bottom.
   dtMap does, with the world scan saying which rooms are on the blood rush.
   Right-click it for the **Message**, its **Color** and **Duration**, **Test Message**, an
   **Instaclear Sound** with its own sound, volume and pitch like Key Pickup's, **Chat
-  Message** to tell your party "[Room name] Instacleared", and **Auto Restart on IC** to queue
+  Message** to tell your party "[Frost] Room name Instacleared", and **Auto Restart on IC** to queue
   the same floor again with `/joininstance` once Hypixel's 30 seconds between runs have passed
   (party leader only).
 - **M5 Shitters** (`/frost` -> Dungeons -> M5 Shitters) - shows the names of players on the

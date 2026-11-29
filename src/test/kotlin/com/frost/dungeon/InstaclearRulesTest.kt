@@ -50,8 +50,8 @@ class InstaclearRulesTest {
 
     @Test
     fun `the chat message names the room, or says it's unknown`() {
-        assertEquals("[Crypt] Instacleared", InstaclearRules.chatMessage("Crypt"))
-        assertEquals("[Unknown Room] Instacleared", InstaclearRules.chatMessage(null))
+        assertEquals("[Frost] Crypt Instacleared", InstaclearRules.chatMessage("Crypt"))
+        assertEquals("[Frost] Unknown Room Instacleared", InstaclearRules.chatMessage(null))
     }
 
     @Test

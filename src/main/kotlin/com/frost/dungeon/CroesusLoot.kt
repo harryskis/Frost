@@ -19,6 +19,18 @@ import kotlin.math.roundToLong
 object CroesusLoot {
     val CHEST_NAMES = setOf("Wood", "Gold", "Diamond", "Emerald", "Obsidian", "Bedrock")
 
+    /** The Croesus menu's run slots, oldest run first. Runs are listed newest first, left to right
+     * and top to bottom in rows 1-4, columns 1-7, so this starts at the bottom right and goes left,
+     * then up a row and from its right end again. */
+    val RUN_ORDER: List<Int> = (4 downTo 1).flatMap { row -> (row * 9 + 7 downTo row * 9 + 1) }
+
+    private val CROESUS_PAGE = Regex("^\\((\\d+)/(\\d+)\\) Croesus$")
+
+    /** The page showing and how many there are, from a title like "(2/3) Croesus". Null when the
+     * title doesn't say, as it doesn't with only one page. */
+    fun croesusPage(title: String): Pair<Int, Int>? =
+        CROESUS_PAGE.matchEntire(title)?.let { it.groupValues[1].toInt() to it.groupValues[2].toInt() }
+
     private val COINS = Regex("^([\\d,]+) Coins$")
     private val BOOK = Regex("^Enchanted Book \\((.+) ([IVX]+|\\d+)\\)$")
     private val ESSENCE = Regex("^(\\w+) Essence x([\\d,]+)$")

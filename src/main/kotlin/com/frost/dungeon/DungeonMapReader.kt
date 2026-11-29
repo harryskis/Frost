@@ -85,6 +85,32 @@ object DungeonMapReader {
     }
 
     /**
+     * The entrance's sides with no door, as the map shows them. The entrance is open from the
+     * start, so Hypixel draws every room through its doors, gray until entered; a neighboring
+     * tile still blank on the map has no door to it. The world scan can't always tell, since some
+     * entrances are built out to their edges.
+     */
+    fun entranceWalls(colors: ByteArray, layout: PixelLayout): Set<MapGap> {
+        val entrance = roomTypes(colors, layout).entries.firstOrNull { it.value == RoomType.ENTRANCE }?.key ?: return emptySet()
+        return FunnyMapLayout.gapsAround(entrance).filterTo(HashSet()) { gap ->
+            val neighbor = if (gap.tile == entrance) gap.other else gap.tile
+            isBlank(colors, layout, neighbor)
+        }
+    }
+
+    /** Whether [tile]'s whole cell is empty on the map, or off its edge. */
+    private fun isBlank(colors: ByteArray, layout: PixelLayout, tile: GridPos): Boolean {
+        val originX = layout.startX + tile.x * layout.pitch
+        val originZ = layout.startZ + tile.z * layout.pitch
+        for (z in originZ until minOf(originZ + layout.roomSize, MAP_SIZE)) {
+            for (x in originX until minOf(originX + layout.roomSize, MAP_SIZE)) {
+                if (colors[z * MAP_SIZE + x] != EMPTY) return false
+            }
+        }
+        return true
+    }
+
+    /**
      * Every tile showing a white (cleared) or green (secrets done too) checkmark, or the red
      * cross of a failed puzzle. The icon's position within a cell varies - see [RoomGrid.decode] -
      * so the whole cell is searched. Pixels matching the room's own color are skipped, because

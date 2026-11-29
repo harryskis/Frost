@@ -118,4 +118,19 @@ class CroesusLootTest {
         assertEquals("520k", CroesusLoot.formatCoins(520_400))
         assertEquals("900", CroesusLoot.formatCoins(900))
     }
+
+    @Test
+    fun `runs are walked oldest first, right to left, bottom row up`() {
+        val order = CroesusLoot.RUN_ORDER
+        assertEquals(28, order.size)
+        // Bottom row from its right end, then the row above from its right end again.
+        assertEquals(listOf(43, 42, 41, 40, 39, 38, 37, 34), order.take(8))
+        assertEquals(10, order.last())
+    }
+
+    @Test
+    fun `the Croesus title gives the page and how many there are`() {
+        assertEquals(2 to 3, CroesusLoot.croesusPage("(2/3) Croesus"))
+        assertNull(CroesusLoot.croesusPage("Croesus"))
+    }
 }

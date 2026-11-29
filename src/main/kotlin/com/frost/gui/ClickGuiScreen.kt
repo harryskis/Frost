@@ -851,7 +851,7 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
             ActionSetting("Play Sound", "Plays the sound as it's set up now.") { Instaclear.playSound() },
             ToggleSetting(
                 "Chat Message",
-                "Also tells your party in party chat, as \"[Room name] Instacleared\".",
+                "Also tells your party in party chat, as \"[Frost] Room name Instacleared\".",
                 ModConfig::isInstaclearChatEnabled,
                 ModConfig::setInstaclearChatEnabled,
             ),
