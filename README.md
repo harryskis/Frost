@@ -25,6 +25,7 @@
   - [Croesus](#croesus)
   - [Quality of life](#quality-of-life)
   - [Spotify](#spotify)
+  - [Auto Update](#auto-update)
 - [Use at your own risk](#use-at-your-own-risk)
 - [Commands](#commands)
 - [Building from source](#building-from-source)
@@ -188,6 +189,15 @@ Every app that controls Spotify needs its own free Spotify developer app. Frost 
 5. `/frost spotify status` confirms you're connected.
 
 </details>
+
+### Auto Update
+
+**Auto Update** (`/frost` → Misc): keeps Frost up to date by itself. On by default.
+- It checks GitHub for new versions when the game starts and every hour after, and downloads them in the background. Each download is checked against GitHub's SHA-256 before it's used.
+- The new version is installed when you close the game, and the old jar is deleted from your `mods` folder.
+- **Releases** (on by default) installs full releases. **Betas** (off by default) installs betas too.
+- It only installs versions built for your Minecraft version, and never goes back to an older one.
+- **Check Now** checks straight away and says in chat what it found.
 
 ---
 

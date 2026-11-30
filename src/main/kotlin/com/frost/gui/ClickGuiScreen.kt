@@ -41,6 +41,7 @@ import com.frost.util.Sounds
 import com.frost.dungeon.MapStyle
 import com.frost.gui.map.NaRoomText
 import com.frost.shitters.M5Shitters
+import com.frost.update.AutoUpdater
 import com.mojang.blaze3d.platform.InputConstants
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
@@ -300,6 +301,7 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
         GuiPanel(
             "Misc",
             listOf(
+                autoUpdateFeature(),
                 GuiFeature(
                     "Spotify Link",
                     "Control Spotify playback from in-game with /frost spotify.",
@@ -1073,6 +1075,18 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
         ModConfig::isFairyDoorEspEnabled,
         ModConfig::setFairyDoorEspEnabled,
         emptyList(),
+    )
+
+    private fun autoUpdateFeature() = GuiFeature(
+        "Auto Update",
+        "Downloads new versions of Frost from GitHub in the background, and installs them when you close the game, deleting the old jar.",
+        ModConfig::isAutoUpdateEnabled,
+        ModConfig::setAutoUpdateEnabled,
+        listOf(
+            ToggleSetting("Releases", "Install full releases.", ModConfig::isAutoUpdateReleases, ModConfig::setAutoUpdateReleases),
+            ToggleSetting("Betas", "Install betas too - newer, but less tested.", ModConfig::isAutoUpdateBetas, ModConfig::setAutoUpdateBetas),
+            ActionSetting("Check Now", "Checks for an update straight away, and says in chat what it found.") { AutoUpdater.checkNow() },
+        ),
     )
 
     private fun lagTimeFeature() = GuiFeature(

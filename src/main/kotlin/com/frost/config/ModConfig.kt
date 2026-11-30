@@ -216,6 +216,11 @@ data class ModConfigData(
     // Lag Time - see com.frost.dungeon.LagTime. Shows the time a run lost to server lag in chat
     // once it ends.
     var lagTimeEnabled: Boolean = false,
+    // Auto Update - see com.frost.update.AutoUpdater. Installs newer Frost jars from GitHub when
+    // the game closes: full releases, betas, or both.
+    var autoUpdateEnabled: Boolean = true,
+    var autoUpdateReleases: Boolean = true,
+    var autoUpdateBetas: Boolean = false,
     // Blood Timer - see com.frost.dungeon.BloodTimer. The time since the blood door opened, where
     // it's shown and how, then the Return to Blood warning and the 20s alert, and their sound.
     var bloodTimerEnabled: Boolean = false,
@@ -640,6 +645,13 @@ object ModConfig {
 
     fun isLagTimeEnabled(): Boolean = get().lagTimeEnabled
     fun setLagTimeEnabled(enabled: Boolean) = update { it.lagTimeEnabled = enabled }
+
+    fun isAutoUpdateEnabled(): Boolean = get().autoUpdateEnabled
+    fun setAutoUpdateEnabled(enabled: Boolean) = update { it.autoUpdateEnabled = enabled }
+    fun isAutoUpdateReleases(): Boolean = get().autoUpdateReleases
+    fun setAutoUpdateReleases(enabled: Boolean) = update { it.autoUpdateReleases = enabled }
+    fun isAutoUpdateBetas(): Boolean = get().autoUpdateBetas
+    fun setAutoUpdateBetas(enabled: Boolean) = update { it.autoUpdateBetas = enabled }
 
     fun isMimicEnabled(): Boolean = get().mimicEnabled
     fun setMimicEnabled(enabled: Boolean) = update { it.mimicEnabled = enabled }

@@ -17,6 +17,7 @@ import com.frost.dungeon.BloodTimer
 import com.frost.dungeon.Instaclear
 import com.frost.dungeon.KeyPickup
 import com.frost.dungeon.LagTime
+import com.frost.update.AutoUpdater
 import com.frost.dungeon.LeapFix
 import com.frost.dungeon.M5AutoUlt
 import com.frost.dungeon.Mimic
@@ -205,6 +206,7 @@ object Frost : ClientModInitializer {
         M5Shitters.register()
         Mimic.register()
         LagTime.register()
+        AutoUpdater.register()
         Instaclear.register()
         BloodTimer.register()
         TextAlerts.register()

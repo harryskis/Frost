@@ -46,5 +46,5 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: Frost ${{ steps.version.outputs.tag }} for 26.3
           body_path: .github/release-notes/${{ steps.version.outputs.tag }}.md
-          prerelease: true
+          prerelease: ${{ contains(steps.version.outputs.tag, '-') }}
           files: build/libs/frost-*.jar
