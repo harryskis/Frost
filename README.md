@@ -1,159 +1,214 @@
 # Frost
 
-A Fabric client mod for Hypixel Skyblock that tracks per-player contribution during
-Catacombs dungeon runs - exactly which rooms each player cleared (solo or as part of a
-stack), secrets found, and a configurable weighted "contribution score" that accounts for
-some rooms being harder than others.
+**A Fabric mod for Hypixel SkyBlock dungeons**: dungeon maps, run tracking, alerts, Croesus tools and quality-of-life fixes, all set up from one in-game menu.
 
-Built for Minecraft 26.3 (Fabric), in Kotlin. Requires Java 25.
+![Minecraft 26.3](https://img.shields.io/badge/Minecraft-26.3-3c8527)
+![Fabric](https://img.shields.io/badge/Loader-Fabric-dbd0b4)
+![Java 25](https://img.shields.io/badge/Java-25-e76f00)
+[![Latest release](https://img.shields.io/github/v/release/harryskis/Frost?include_prereleases&label=latest)](https://github.com/harryskis/Frost/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
 
-## Features
+> Frost is in active development. If something looks wrong, report it with your `logs/latest.log` (see [Contact](#contact)).
 
-Everything is set up from the `/frost` menu: draggable columns by category, where left-clicking
-a feature turns it on or off and right-clicking opens its settings beneath it. Right-click a
-column's header to collapse it, or use the search bar at the bottom.
+---
 
-- **Room tracking** - identifies the real name of every room cleared (e.g. "Crypt", "Ice
-  Fill"), and who cleared it, split into solo vs. stacked credit.
-- **Secrets tracking** - per-player secrets-found diff for the run, via the Hypixel API.
-- **Configurable room weights** (`/frost roomweights`) - assign a difficulty weight to
-  each room individually, grouped by shape (1x1, 1x2, 1x3, 1x4, 2x2, L) plus a "Misc"
-  category for puzzle/entrance/fairy/blood/trap rooms.
-- **Weighted contribution score** - an end-of-run message summarizing each player's score
-  (room weights + secrets), with automatic retries if Hypixel's API hasn't caught up yet
-  with the run's secrets.
-- **Configurable chat channel** (`/frost` -> Dungeons -> Contributions) - send the contribution
-  score to party chat, all chat, or keep it local-only.
-- **On-demand summary** - `/frost lastrun` re-prints the current/most recent run's
-  breakdown at any time.
-- **Aim Assist** (`/frost` -> Dungeons -> Aim Assist) - a light, adjustable pull toward
-  [Odin](https://github.com/odtheking/Odin)'s etherwarp waypoints, only while sneaking with
-  an Aspect of the Void. Requires Odin (0.4.0+ on 26.3) with its Dungeon Waypoints module enabled.
-- **Dungeon Map** (`/frost` -> Dungeons -> Dungeon Map) - a movable dungeon map on your HUD showing
-  the rooms that have been opened, with party members shown as skin heads that turn with them.
-  Names turn green when a room is cleared and secret counts when they're all found. Left-click
-  toggles it; right-click opens its menu: **Edit Map** to drag it around (hold it and scroll to
-  resize), **Blood Rush Path** for a line showing the way to the blood door until it's opened,
-  **Total Secrets** for a line under the map with the team's secrets out of the dungeon's total,
-  worked out from the tab list, **Limit Room Names** to shrink long names to fit their rooms, **Special Room Names** to hide the
-  names of blood, fairy, entrance, miniboss or trap rooms, **Fill Completed Rooms** to fill rooms
-  with a solid color once both are done, **Filled Room Types** to include blood, miniboss, trap
-  and puzzle rooms in that, **Fill Color** and **Background Color** color pickers, and **Player
-  Head Size** and **Room Text Size** sliders.
-- **Funny Map** (`/frost` -> Dungeons -> Funny Map) - shows every room on Dungeon Map before it's
-  discovered, read from the world itself, dimmed until someone opens it. Only shows what your
-  client has loaded, so far rooms stay blank until you get closer. Right-click for **Toggle
-  Funny** to turn it on and off with a key, **Star Mobs** to mark the starred mobs in your current
-  room, and **Blood Rush Alert** for big text when the blood rush only goes through 2 rooms, not
-  counting entrance, fairy and blood, with **Alert 3 Room** to also warn of 3, and **Alert on
-  Possible** to warn when the part that hasn't loaded could make it that short.
-- **Glass Doors** (`/frost` -> Dungeons -> Glass Doors) - turns the door out of the entrance
-  room into glass, on your client only, so you can see through it while it still blocks you
-  and opens normally. Right-click it to do the same to wither doors.
-- **Star Mob ESP** (`/frost` -> Dungeons -> Star Mob ESP) - highlights every starred mob through
-  walls, in a color you choose, as an outline or a filled box.
-- **M5 Auto Ult** (`/frost` -> Dungeons -> M5 Auto Ult) - as Healer or Tank, presses your drop key
-  once about 10 seconds after entering the M5 boss, to use your ultimate.
-- **Leap Fix** (`/frost` -> Dungeons -> Leap Fix) - after a spirit leap, turns you to face the same
-  way as the player you leaped to.
-- **Fairy Door ESP** (`/frost` -> Dungeons -> Fairy Door ESP) - highlights the wither door out of
-  the fairy room through walls, so you can see which way to go before you enter.
-- **Croesus** (`/frost` -> Dungeons -> Croesus) - tracks your unopened Croesus chests, with a
-  movable HUD showing `Unopened Chests: xx/60` and a big red warning at 55 or more. The real
-  count is read in the Dungeon Hub, and each run you finish adds one until you're back there.
-- **Spotify playback control** (`/frost spotify`) - skip, go back, and play/pause Spotify
-  from in-game, bindable to any key via the Keybinds screen. Requires Spotify Premium (a
-  Spotify platform requirement for playback control, not a mod limitation).
+## Contents
 
-## Recommended Values
+- [Installation](#installation)
+- [Getting around](#getting-around)
+- [Features](#features)
+  - [Dungeon Map](#dungeon-map)
+  - [Run tracking](#run-tracking)
+  - [Alerts and timers](#alerts-and-timers)
+  - [In the run](#in-the-run)
+  - [Party](#party)
+  - [Croesus](#croesus)
+  - [Quality of life](#quality-of-life)
+  - [Spotify](#spotify)
+- [Use at your own risk](#use-at-your-own-risk)
+- [Commands](#commands)
+- [Building from source](#building-from-source)
+- [Credits](#credits) · [License](#license) · [Contact](#contact)
 
-Here are the recommended values for room weights. Feel free to change these at your 
-desire, just note that doing so may not reflect accuracy. If not mentioned below, assume 
-1 for default value. These are also exactly what a fresh install starts with, and what
-`/frost roomweights reset` restores them to.
-
-**1x2 Rooms**
-- Bridges: 2
-- Crypt: 4
-- Gold: 2
-- Mage: 2
-- Pedestal: 2
-- Skull: 2
-
-**1x3 Rooms**
-- Slime: 3
-
-**1x4 Rooms**
-- Pipes: 2
-- Pit: 4
-- Waterfall: 2
-
-**2x2 Rooms**
-- Atlas: 2
-- Mines: 2
-
-**L Rooms**
-- Altar: 3
-- Chambers: 2
-- Lava Ravine: 2
-- Layers: 3
-- Pirate: 2
-- Withermancer: 2
-
-**Misc. Rooms**
-- Blood: 0
-- Entrance: 0
-- Fairy: 0
-- Higher Blaze: 4
-- Ice Fill: 9
-- Ice Path: 4
-- Lower Blaze: 4
-- New Trap: 2
-- Quiz: 5
-- Teleport Maze: 2
-- Tic Tac Toe: 5
-- Water Board: 6
+---
 
 ## Installation
 
-1. Install [Fabric Loader](https://fabricmc.net/use/) for Minecraft 26.3, and make sure you are running Java 25 or newer (Minecraft 26.x requires it).
-2. Install [Fabric API](https://modrinth.com/mod/fabric-api) and
-   [Fabric Language Kotlin](https://modrinth.com/mod/fabric-language-kotlin).
-3. Drop Frost's jar into your `mods` folder.
-4. In-game, run `/frost apikey <your key>` (or use `/frost` -> Developer -> Hypixel API) with
-   a personal key from [developer.hypixel.net](https://developer.hypixel.net) - required
-   for secrets tracking. Hypixel API keys expire periodically; if secrets stop tracking,
-   generate a new one.
+1. Install [Fabric Loader](https://fabricmc.net/use/) for **Minecraft 26.3**, running on **Java 25** or newer.
+2. Add [Fabric API](https://modrinth.com/mod/fabric-api) and [Fabric Language Kotlin](https://modrinth.com/mod/fabric-language-kotlin) to your `mods` folder.
+3. Download the latest `frost-<version>.jar` from [Releases](https://github.com/harryskis/Frost/releases) and drop it in `mods`. Delete any older Frost jar first.
+4. **Hypixel API key** (needed for secrets tracking and `/pb`): get one at [developer.hypixel.net](https://developer.hypixel.net), then run `/frost apikey <key>` or use `/frost` → Developer → Hypixel API. Keys expire every few days. If secrets stop showing up, make a new one.
 
-## Spotify Controls
+Optional: [Odin](https://github.com/odtheking/Odin) 0.4.0+ for [Aim Assist](#in-the-run).
 
-Spotify's playback API is only available to Premium accounts, and every app that talks to
-it - including this one - needs its own free Spotify Developer app registered by you. Frost
-never sees your Spotify password; it only ever gets a per-app access token via Spotify's
-standard PKCE login flow.
+## Getting around
 
-1. Go to [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard), log
-   in, and click **Create app**.
-2. Give it any name/description. For **Redirect URI**, enter exactly:
-   `http://127.0.0.1:39562/callback`
-3. Save, open the app, and copy its **Client ID**.
-4. In-game: `/frost spotify clientid <your client id>`
-5. In-game: `/frost spotify login` - this opens your browser to Spotify's consent page.
-   Approve it, then return to Minecraft; the tab it opens can be closed once it says so.
-6. `/frost spotify status` confirms you're connected and shows what's currently playing.
+Everything lives in the **`/frost`** menu:
 
-Once connected, `/frost spotify next`, `previous`, and `playpause` control playback on
-whatever device Spotify is currently active on. Bind them to keys via `/frost` ->
-Quality of Life -> Keybinds (or type them directly in chat) - there's no separate keybind system just for
-Spotify.
+- **Left-click** a feature to turn it on or off.
+- **Right-click** it to open its settings underneath.
+- Drag the columns (Dungeons, QoL, Misc, Developer) anywhere. Right-click a column's header to collapse it.
+- Use the **search bar** at the bottom to find a feature.
 
-| Command | Description |
+Any on-screen text Frost draws can be moved, resized and recolored from that feature's settings. To resize, hold it and scroll. Colors use a full color picker, and sounds can be chosen from every Minecraft sound with a search and preview.
+
+---
+
+## Features
+
+### Dungeon Map
+
+**Dungeon Map**: a movable map on your HUD.
+- It shows opened rooms and puts party members on it as skin heads that turn with them.
+- Room names turn green when a room is cleared, and secret counts appear once they're all found.
+
+<details>
+<summary>Map settings</summary>
+
+- **Map Style**: Frost's own look, or the look of NoammAddons (**NA**), **Odin** or LegitCatMod (**LCM**), with each mod's colors, borders, doors, checkmarks and heads.
+- **NA Text**: what the NA style writes on rooms (checkmarks, secrets, names, or names and secrets).
+- **L Room Names**: put an L room's name between its two side-by-side tiles or on its corner.
+- **Show Princes**: a crown on every room a prince can be in.
+  - Choose **Top Left** or **Center** and set the **Crown Size**.
+  - **Hide on Kill** clears the crowns once a prince dies.
+- **Blood Rush Path**: a line showing the way to the blood door until it opens.
+- **Total Secrets**: your team's secrets out of the dungeon's total, under the map.
+- **Limit Room Names** and **Special Room Names**: shrink long names, and hide the names of blood, fairy, entrance, miniboss or trap rooms.
+- **Fill Completed Rooms**, **Filled Room Types**, **Fill Color** and **Background Color**.
+- **Player Head Size** and **Room Text Size**.
+
+</details>
+
+**Funny Map**: shows every room before it's discovered, read from the world itself and dimmed until someone opens it.
+- Only rooms your client has loaded can show, so far-away rooms fill in as you get closer.
+- **Toggle Funny** turns it on and off with a key.
+- **Star Mobs** marks the starred mobs in your room.
+- **Blood Rush Alert** warns you in big text when the blood rush is only 2 rooms. **Alert 3 Room** also warns at 3, and **Alert on Possible** warns when rooms that haven't loaded yet could make it that short.
+
+### Run tracking
+
+**Contributions**: scores each player's share of the run when it ends.
+- It counts which rooms each player cleared (solo or stacked) and the secrets they found.
+- Each room has its own weight, so harder rooms count for more. Edit the weights with `/frost roomweights`.
+- **Chat Channel** sends the score to party chat (`/pc`), all chat (`/ac`), or nowhere (blank keeps it to you).
+- `/frost lastrun` prints the latest run's breakdown again.
+
+<details>
+<summary>Default room weights</summary>
+
+Any room not listed is worth **1**. `/frost roomweights reset` restores these.
+
+| Shape | Rooms |
 | --- | --- |
-| `/frost spotify clientid <id>` | Saves your Spotify app's Client ID. |
-| `/frost spotify login` | Starts the browser-based login/consent flow. |
-| `/frost spotify status` | Shows connection state and the current track. |
-| `/frost spotify next` / `previous` | Skips to the next/previous track. |
-| `/frost spotify playpause` | Toggles play/pause. |
+| 1x2 | Bridges 2 · Crypt 4 · Gold 2 · Mage 2 · Pedestal 2 · Skull 2 |
+| 1x3 | Slime 3 |
+| 1x4 | Pipes 2 · Pit 4 · Waterfall 2 |
+| 2x2 | Atlas 2 · Mines 2 |
+| L | Altar 3 · Chambers 2 · Lava Ravine 2 · Layers 3 · Pirate 2 · Withermancer 2 |
+| Misc | Blood 0 · Entrance 0 · Fairy 0 · Higher Blaze 4 · Lower Blaze 4 · Ice Fill 9 · Ice Path 4 · New Trap 2 · Quiz 5 · Teleport Maze 2 · Tic Tac Toe 5 · Water Board 6 |
+
+</details>
+
+**Lag Time**: after each run, a chat line tells you how much time the server lost to lag and how long the run really took.
+- Example: `Time lost to lag: 5.0s (Real Time 1m 13.3s)`.
+- The real time is Hypixel's run time minus the lag.
+- The line is green under 1s of lag, yellow under 5s, and red above that.
+
+### Alerts and timers
+
+**Key Pickup**: shows "Wither Key Picked Up" or "Blood Key Picked Up" on screen, with a sound, when anyone picks up a key.
+- **Only on BR Class** limits it to runs where you're Healer, Archer or Mage.
+
+**Instaclear Detection**: shows "Instacleared" when a blood rush room is opened before its mobs spawned. That room clears at once and its key never drops.
+- It can also tell your party `[Frost] <Room> Instacleared`.
+- **Auto Restart on IC** queues the same floor again once Hypixel's 30-second cooldown is over (party leader only).
+
+**Blood Timer**: once the blood door opens, shows how long it's been, in **Tick Time** (the default) or **Real Time**. Tick time is counted in server ticks, so it slows down with lag.
+- **Return to Blood Warning** alerts you 1 to 5 seconds before 20 seconds of tick time are up.
+- **20s Alert** ("Kill Mobs!") fires at 20 seconds, then the timer disappears.
+- **Only on Mage** limits it to runs where you're Mage.
+
+Each alert's message, color, position, size, duration and sound can be changed, and each has a **Test** button.
+
+### In the run
+
+- **Aim Assist**: a light, adjustable pull toward Odin's etherwarp waypoints. It only works while you're sneaking with an Aspect of the Void, and needs Odin's Dungeon Waypoints turned on.
+- **Leap Fix**: after a spirit leap, turns you to face where the player you leaped to was looking. Port of RSM's Rotate Fix.
+- **Glass Doors**: makes the entrance door (and optionally wither doors) see-through on your screen. They still block you and open normally.
+- **Star Mob ESP**: highlights starred mobs through walls, as an outline or a filled box, in your chosen color.
+- **Fairy Door ESP**: highlights the wither door out of the fairy room through walls.
+- **M5 Auto Ult**: as Healer or Tank, uses your ultimate about 10 seconds into the M5 boss.
+
+### Party
+
+**Mimic**: sends "Mimic Killed!", "Prince Killed!" or "Bat Killed!" to party chat when you kill one. Other dungeon mods listen for these messages.
+- Each message has its own toggle.
+- The Mimic and Prince messages are sent at most once per run, and not if someone already said it.
+
+**M5 Shitters**: shows players on the M5 Shitters list in red in chat, Party Finder and the tab list.
+- Click a party in Party Finder, or a red name in chat, to see why they're listed.
+- **Database** lets you use your own list instead: a Google Sheet, Pastebin, GitHub file, or any JSON, CSV or text file.
+- `/frost shitters add | remove | reason | list | reload` manages your own additions.
+
+### Croesus
+
+**Croesus**: a movable HUD showing `Unopened Chests: xx/60`, with a big red warning at 55 or more.
+
+**Auto Croesus**: claims your run chests for you. Stand next to Croesus and open its menu.
+- It works from your oldest run to your newest.
+- In each run it opens the most profitable chest, using live Bazaar and lowest-BIN prices.
+- **Use Dungeon Chest Key** also opens the second chest when it's worth more than a key plus your **Key Profit Threshold**.
+- **Ignored Drops** counts the drops you choose as worthless (handy on ironman). **Use Ignored Drops** turns that list on or off without clearing it.
+- It stops with a sound and an alert on a Livid Dye, so you can open that chest yourself. It also skips runs with loot it can't price.
+- Closing the menu stops it.
+
+### Quality of life
+
+**Keybinds**: bind any key to a command or chat message.
+
+**Chat Regex**: react to chat messages you choose.
+- A rule can show text on screen, play a sound, or both.
+- Matching is plain text by default, or a regular expression with `$1`, `$2`… in the text. `&` color codes work too.
+
+**Etherwarp Container Fix**: lets you etherwarp onto crafting tables, hoppers, cauldrons, furnaces and similar blocks instead of opening them. Levers, skulls, chests and buttons still work normally for secrets.
+
+### Spotify
+
+**Spotify Link** (`/frost` → Misc): skip, go back, and play or pause Spotify from in-game. Bind the commands to keys with Keybinds. It needs Spotify Premium, because Spotify only allows playback control on Premium accounts.
+
+<details>
+<summary>Spotify setup</summary>
+
+Every app that controls Spotify needs its own free Spotify developer app. Frost never sees your Spotify password; it logs in through Spotify's standard browser login (PKCE).
+
+1. Go to [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard) and click **Create app**.
+2. Give it any name. For the **Redirect URI**, enter exactly `http://127.0.0.1:39562/callback`.
+3. Save the app, open it, and copy its **Client ID**.
+4. In game, run `/frost spotify clientid <id>`, then `/frost spotify login`, and approve the app in your browser.
+5. `/frost spotify status` confirms you're connected.
+
+</details>
+
+---
+
+## Use at your own risk
+
+Some features act for you: **Auto Croesus** clicks menus, **M5 Auto Ult** presses a key, and **Aim Assist** and **Leap Fix** move your camera. Hypixel's rules don't allow automating actions like these. All of them are off by default, and using them is your choice.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `/frost` | Opens the menu. |
+| `/frost apikey <key>` | Saves your Hypixel API key. |
+| `/frost lastrun` | Prints the latest run's room breakdown again. |
+| `/frost roomweights` | Opens the room weight editor (`reset` restores the defaults). |
+| `/frost aim edit` | Toggles Aim Assist edit mode. |
+| `/frost shitters add <name> <reason>` | Adds a player to your own M5 Shitters additions. |
+| `/frost shitters remove \| reason \| list \| reload` | Manages and reloads the M5 Shitters list. |
+| `/frost spotify clientid \| login \| status` | Sets up Spotify. |
+| `/frost spotify next \| previous \| playpause` | Controls playback. |
+| `/pb <player> <floor> [comp]` | Shows a player's S+ personal best on a floor (`f7`, `m5`…), or their fastest completion with `comp`. |
 
 ## Building from source
 
@@ -161,35 +216,19 @@ Spotify.
 ./gradlew build
 ```
 
-The output jar is written to `build/libs/`.
-
-Run the unit test suite (no Minecraft client required) with:
+The jar is written to `build/libs/`. The unit tests run without Minecraft:
 
 ```
 ./gradlew test
 ```
 
-## Commands
-
-| Command | Description |
-| --- | --- |
-| `/frost` | Opens the main menu, where every feature is toggled and configured. |
-| `/frost apikey <key>` | Sets your Hypixel API key directly from chat. |
-| `/frost roomweights` | Opens the room-weight configuration screen. |
-| `/frost roomweights reset` | Resets room weights to the recommended values above. |
-| `/frost lastrun` | Re-prints the current/most recent run's room breakdown. |
-| `/frost spotify ...` | Spotify playback control - see [Spotify Controls](#spotify-controls). |
-
 ## Credits
 
-Frost's dungeon room-name database and world-block room-identification algorithm are
-adapted from [Odin](https://github.com/odtheking/Odin) by odtheking (BSD 3-Clause) - see
-[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) for the full license text.
+Frost's dungeon room database and room identification are adapted from [Odin](https://github.com/odtheking/Odin) by odtheking (BSD 3-Clause). See [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
 ## License
 
-[MIT](LICENSE) for Frost's own code. See `THIRD_PARTY_NOTICES.md` for the license terms
-covering the ported Odin data/algorithm.
+[MIT](LICENSE) for Frost's own code. The Odin-derived parts are covered by [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
 ## Contact
 
