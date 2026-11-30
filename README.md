@@ -91,6 +91,13 @@ column's header to collapse it, or use the search bar at the bottom.
   Message** to tell your party "[Frost] Room name Instacleared", and **Auto Restart on IC** to queue
   the same floor again with `/joininstance` once Hypixel's 30 seconds between runs have passed
   (party leader only).
+- **Blood Timer** (`/frost` -> Dungeons -> Blood Timer) - once the blood door opens, shows how long
+  it's been on screen, in **Tick Time** (the server's ticks, as Odin counts them, so it slows with
+  lag) or **Real Time**. **Return to Blood Warning** (1-5s) alerts you that long before 20 seconds
+  of ticks have passed, and **20s Alert** ("Kill Mobs!") when they have; then the timer goes away. **Only on Mage**
+  keeps it to runs where you're playing Mage. Move, resize
+  and color the timer, and under **Alert Settings** set each alert's message and color, where
+  they show, how long, and their sound.
 - **M5 Shitters** (`/frost` -> Dungeons -> M5 Shitters) - shows the names of players on the
   M5 Shitters list in red, in chat, in Party Finder and in the tab list. Click a party in Party
   Finder, or a red name in chat (like the "joined the dungeon group" message), to see why
@@ -116,13 +123,15 @@ column's header to collapse it, or use the search bar at the bottom.
   the Bazaar plus the **Key Profit Threshold**; **Click Delay** sets the pace, **Refresh Prices**
   says what a key sells for, and **Ignored Drops** lists every drop it knows of, each to count at
   its price or ignore as worth nothing (handy on ironman), with a search box to find one or type
-  in one it hasn't seen yet. Nothing is ignored unless you choose it. It skips a run with loot it can't price, for you to open
+  in one it hasn't seen yet. Nothing is ignored unless you choose it. **Use Ignored Drops** switches
+  the list off and on without clearing it, for keeping, say, an ironman list. It skips a run with loot it can't price, for you to open
   yourself, and closing the menu stops it. It clicks menus for you, which Hypixel's rules don't
   allow.
 - **Lag Time** (`/frost` -> Dungeons -> Lag Time) - when a run ends, a chat line tells you how much
   time the server lost to lag and how long the run really took, like `Time lost to lag: 5.0s
-  (Real Time 1m 13.3s)`. It compares the server's own tick clock (from its time packets) with real
-  time, from Mort's "Good luck." to the boss's defeat, and is printed under the end-of-run
+  (Real Time 1m 13.3s)`. The lag comes from comparing the server's own tick clock (from its time
+  packets) with real time, from Mort's "Good luck." to the boss's defeat; the real time is the run
+  time Hypixel shows when the boss is defeated, less that lag. It's printed under the end-of-run
   summary. Green under a second, yellow under five, red above that.
 - **Chat Regex** (`/frost` -> QoL -> Chat Regex) - reacts to chat messages you choose. Add a
   rule, type the message to watch for (like `A Wither Key was picked up` - it matches anywhere in

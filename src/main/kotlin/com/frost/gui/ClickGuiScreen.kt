@@ -5,7 +5,13 @@ import com.frost.config.DEFAULT_FILL_COMPLETED_COLOR
 import com.frost.config.MAX_AUTO_CROESUS_DELAY
 import com.frost.config.MAX_AUTO_CROESUS_KEY_EXTRA
 import com.frost.config.MIN_AUTO_CROESUS_DELAY
+import com.frost.config.BLOOD_MESSAGE_MAX_LENGTH
+import com.frost.config.DEFAULT_BLOOD_DONE_COLOR
+import com.frost.config.DEFAULT_BLOOD_TIMER_COLOR
+import com.frost.config.DEFAULT_BLOOD_WARNING_COLOR
 import com.frost.config.DEFAULT_INSTACLEAR_COLOR
+import com.frost.config.MAX_BLOOD_WARNING_SECONDS
+import com.frost.config.MIN_BLOOD_WARNING_SECONDS
 import com.frost.config.DEFAULT_WITHER_KEY_COLOR
 import com.frost.config.MAX_KEY_NOTIFICATION_SECONDS
 import com.frost.config.MAX_KEY_NOTIFICATION_SIZE
@@ -25,6 +31,7 @@ import com.frost.dungeon.AimAssist
 import com.frost.dungeon.AutoCroesus
 import com.frost.dungeon.FunnyMapLayout
 import com.frost.config.ChatRegexRule
+import com.frost.dungeon.BloodTimer
 import com.frost.dungeon.Instaclear
 import com.frost.dungeon.KeyPickup
 import com.frost.dungeon.LeapFixRules
@@ -268,7 +275,7 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
     private fun buildPanels(): List<GuiPanel> = listOf(
         GuiPanel(
             "Dungeons",
-            listOf(contributionsFeature(), aimAssistFeature(), dungeonMapFeature(), funnyMapFeature(), glassDoorsFeature(), starMobEspFeature(), fairyDoorEspFeature(), m5AutoUltFeature(), mimicFeature(), keyPickupFeature(), instaclearFeature(), m5ShittersFeature(), leapFixFeature(), croesusFeature(), lagTimeFeature()),
+            listOf(contributionsFeature(), aimAssistFeature(), dungeonMapFeature(), funnyMapFeature(), glassDoorsFeature(), starMobEspFeature(), fairyDoorEspFeature(), m5AutoUltFeature(), mimicFeature(), keyPickupFeature(), instaclearFeature(), bloodTimerFeature(), m5ShittersFeature(), leapFixFeature(), croesusFeature(), lagTimeFeature()),
         ),
         GuiPanel(
             "QoL",
@@ -864,6 +871,150 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
         ),
     )
 
+    private fun bloodTimerFeature() = GuiFeature(
+        "Blood Timer",
+        "Shows on screen how long it's been since the blood door opened, warns you to get back to blood before 20 seconds have passed, and can alert you when they have. The timer goes away at 20 seconds.",
+        ModConfig::isBloodTimerEnabled,
+        ModConfig::setBloodTimerEnabled,
+        listOf(
+            ToggleSetting(
+                "Only on Mage",
+                "Only runs the timer and its alerts while you're playing Mage.",
+                ModConfig::isBloodTimerMageOnly,
+                ModConfig::setBloodTimerMageOnly,
+            ),
+            ChoiceSetting(
+                "Time",
+                "Tick Time counts the server's ticks, 20 a second, so it slows down with lag the way blood does. Real Time is your own clock. The warning and the 20s alert always go by ticks.",
+                listOf("Tick Time", "Real Time"),
+                { if (ModConfig.isBloodTimerRealTime()) 1 else 0 },
+                { ModConfig.setBloodTimerRealTime(it == 1) },
+            ),
+            ActionSetting("Move Timer", "Drag the timer to move it. Hold it and scroll to resize.") {
+                open(
+                    TextMoveScreen(
+                        this,
+                        BloodTimer.sampleText,
+                        ModConfig.getBloodTimerColor(),
+                        ModConfig.getBloodTimerX(),
+                        ModConfig.getBloodTimerY(),
+                        ModConfig.getBloodTimerSize(),
+                    ) { x, y, size ->
+                        ModConfig.setBloodTimerPosition(x, y)
+                        ModConfig.setBloodTimerSize(size)
+                    },
+                )
+            },
+            SliderSetting(
+                "Timer Size",
+                "How big the timer is.",
+                MIN_KEY_NOTIFICATION_SIZE,
+                MAX_KEY_NOTIFICATION_SIZE,
+                "%",
+                ModConfig::getBloodTimerSize,
+                ModConfig::setBloodTimerSize,
+            ),
+            ColorSetting("Timer Color", "The timer's color.", DEFAULT_BLOOD_TIMER_COLOR, ModConfig::getBloodTimerColor, ModConfig::setBloodTimerColor),
+            SliderSetting(
+                "Return to Blood Warning",
+                "How long before 20 seconds (in ticks) have passed to warn you to get back to blood.",
+                MIN_BLOOD_WARNING_SECONDS,
+                MAX_BLOOD_WARNING_SECONDS,
+                "s",
+                ModConfig::getBloodWarningSeconds,
+                ModConfig::setBloodWarningSeconds,
+            ),
+            ToggleSetting(
+                "20s Alert",
+                "Also alerts you once 20 seconds (in ticks) have passed.",
+                ModConfig::isBloodDoneAlertEnabled,
+                ModConfig::setBloodDoneAlertEnabled,
+            ),
+            DropdownSetting(
+                "Alert Settings",
+                "What the warning and the 20s alert say, their colors, where they show and their sound.",
+                listOf(
+                    TextSetting(
+                        "Warning Message",
+                        "What the warning says. Clear it to go back to \"Return to Blood!\".",
+                        BLOOD_MESSAGE_MAX_LENGTH,
+                        ModConfig::getBloodWarningMessage,
+                        ModConfig::setBloodWarningMessage,
+                    ),
+                    ColorSetting("Warning Color", "The warning's color.", DEFAULT_BLOOD_WARNING_COLOR, ModConfig::getBloodWarningColor, ModConfig::setBloodWarningColor),
+                    TextSetting(
+                        "20s Message",
+                        "What the 20s alert says. Clear it to go back to \"Kill Mobs!\".",
+                        BLOOD_MESSAGE_MAX_LENGTH,
+                        ModConfig::getBloodDoneMessage,
+                        ModConfig::setBloodDoneMessage,
+                    ),
+                    ColorSetting("20s Color", "The 20s alert's color.", DEFAULT_BLOOD_DONE_COLOR, ModConfig::getBloodDoneColor, ModConfig::setBloodDoneColor),
+                    ActionSetting("Move Alerts", "Drag the alerts to move them. Hold them and scroll to resize.") {
+                        open(
+                            TextMoveScreen(
+                                this,
+                                ModConfig.getBloodWarningMessage(),
+                                ModConfig.getBloodWarningColor(),
+                                ModConfig.getBloodAlertX(),
+                                ModConfig.getBloodAlertY(),
+                                ModConfig.getBloodAlertSize(),
+                            ) { x, y, size ->
+                                ModConfig.setBloodAlertPosition(x, y)
+                                ModConfig.setBloodAlertSize(size)
+                            },
+                        )
+                    },
+                    SliderSetting(
+                        "Alert Size",
+                        "How big the alerts are.",
+                        MIN_KEY_NOTIFICATION_SIZE,
+                        MAX_KEY_NOTIFICATION_SIZE,
+                        "%",
+                        ModConfig::getBloodAlertSize,
+                        ModConfig::setBloodAlertSize,
+                    ),
+                    SliderSetting(
+                        "Duration",
+                        "How long each alert stays on screen.",
+                        MIN_KEY_NOTIFICATION_SECONDS,
+                        MAX_KEY_NOTIFICATION_SECONDS,
+                        "s",
+                        ModConfig::getBloodAlertSeconds,
+                        ModConfig::setBloodAlertSeconds,
+                    ),
+                    ActionSetting("Test Warning", "Shows the warning as it's set up now.") { BloodTimer.showWarning() },
+                    ActionSetting("Test 20s Alert", "Shows the 20s alert as it's set up now.") { BloodTimer.showDone() },
+                    ToggleSetting(
+                        "Alert Sound",
+                        "Plays a sound with each alert.",
+                        ModConfig::isBloodAlertSoundEnabled,
+                        ModConfig::setBloodAlertSoundEnabled,
+                    ),
+                    SoundSetting(
+                        "Sound",
+                        "Which Minecraft sound to play. Click one in the list to choose it and hear it; scroll the list or search it.",
+                        { Sounds.all },
+                        ModConfig::getBloodAlertSound,
+                        ModConfig::setBloodAlertSound,
+                        BloodTimer::playSound,
+                    ),
+                    SliderSetting("Volume", "How loud the sound is.", 0, MAX_SOUND_VOLUME, "%", ModConfig::getBloodAlertSoundVolume, ModConfig::setBloodAlertSoundVolume),
+                    SliderSetting(
+                        "Pitch",
+                        "How high the sound is. 100% is its normal pitch.",
+                        MIN_SOUND_PITCH,
+                        MAX_SOUND_PITCH,
+                        "%",
+                        ModConfig::getBloodAlertSoundPitch,
+                        ModConfig::setBloodAlertSoundPitch,
+                    ),
+                    ActionSetting("Play Sound", "Plays the sound as it's set up now.") { BloodTimer.playSound() },
+                ),
+            ),
+        ),
+    )
+
     private fun m5ShittersFeature() = GuiFeature(
         "M5 Shitters",
         "Shows the names of players on the M5 Shitters list in red, in chat, Party Finder and the tab list. Click a party in Party Finder, or a red name in chat, to see why they're on it.",
@@ -926,7 +1077,7 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
 
     private fun lagTimeFeature() = GuiFeature(
         "Lag Time",
-        "When a run ends, says in chat how much time the server lost to lag, from how far its tick clock fell behind real time, and how long the run really took.",
+        "When a run ends, says in chat how much time the server lost to lag, from how far its tick clock fell behind real time, and how long the run really took: Hypixel's time for it, less the lag.",
         ModConfig::isLagTimeEnabled,
         ModConfig::setLagTimeEnabled,
         emptyList(),
@@ -981,6 +1132,12 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
             ModConfig::setAutoCroesusKeyExtra,
         ),
         ActionSetting("Refresh Prices", "Gets prices again now, and says in chat what a Dungeon Chest Key sells for.") { AutoCroesus.refreshPrices() },
+        ToggleSetting(
+            "Use Ignored Drops",
+            "Turn off to count every drop at its price again without clearing your Ignored Drops list - say, to keep an ironman list and switch it off on a regular profile.",
+            ModConfig::isCroesusIgnoreDropsEnabled,
+            ModConfig::setCroesusIgnoreDropsEnabled,
+        ),
         ActionSetting("Ignored Drops", "Drops to count as worth nothing, so a chest isn't opened for them - for ironman, say. None are ignored unless you choose them.") {
             open(IgnoredDropsScreen(this))
         },

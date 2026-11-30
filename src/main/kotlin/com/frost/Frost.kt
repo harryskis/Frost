@@ -13,6 +13,7 @@ import com.frost.dungeon.DungeonGrid
 import com.frost.dungeon.FunnyMap
 import com.frost.dungeon.GlassDoors
 import com.frost.dungeon.GridPos
+import com.frost.dungeon.BloodTimer
 import com.frost.dungeon.Instaclear
 import com.frost.dungeon.KeyPickup
 import com.frost.dungeon.LagTime
@@ -205,6 +206,7 @@ object Frost : ClientModInitializer {
         Mimic.register()
         LagTime.register()
         Instaclear.register()
+        BloodTimer.register()
         TextAlerts.register()
         ChatRegex.register()
         registerCommands()
@@ -508,6 +510,7 @@ object Frost : ClientModInitializer {
         if (FunnyMap.inCatacombs && PrinceKill.isKill(text)) FunnyMap.onPrinceKilled()
         KeyPickup.onChat(text)
         Instaclear.onChat(text)
+        BloodTimer.onChat(text)
         if (ChatParser.isDungeonStartMessage(text)) BloodRushAlert.onRunStarted()
         if (ChatParser.isDungeonStartMessage(text) && ModConfig.isDungeonContributionsEnabled()) {
             startNewSession()

@@ -288,7 +288,7 @@ object AutoCroesus {
         val chests = readChests(menu)
         if (chests.isEmpty()) return skipRun(menu, run, "couldn't read its chests")
         ModConfig.rememberSeenCroesusDrops(chests.flatMap { chest -> chest.loot.map { CroesusDrops.dropName(it.plain) } })
-        val ignored = ModConfig.getIgnoredCroesusDrops()
+        val ignored = ModConfig.getActiveIgnoredCroesusDrops()
         // Rare enough that you'll want to open it yourself, so stop right here in its run -
         // unless it's been ignored.
         chests.firstOrNull { chest -> LIVID_DYE !in ignored && chest.loot.any { LIVID_DYE in it.plain } }?.let { chest ->

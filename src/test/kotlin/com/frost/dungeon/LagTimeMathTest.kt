@@ -106,4 +106,16 @@ class LagTimeMathTest {
         assertTrue(line.contains("no server time data"))
         assertTrue(line.contains("Real Time 1m 13.3s"))
     }
+
+    @Test
+    fun `the run's time comes from Hypixel's defeated line, less the lag`() {
+        assertEquals(137.0, LagTimeMath.parseRunSeconds("☠ Defeated Livid in 02m 17s"))
+        assertEquals(34.0, LagTimeMath.parseRunSeconds("☠ Defeated Bonzo in 34s"))
+        assertEquals(3723.0, LagTimeMath.parseRunSeconds("☠ Defeated Necron in 01h 02m 03s"))
+        assertNull(LagTimeMath.parseRunSeconds("☠ Defeated Livid in time"))
+        val lagged = LagTimeMath.Result(140.0, 135.0, 5.0)
+        assertEquals(132.0, LagTimeMath.realSeconds(137.0, lagged), 0.001)
+        // Nothing measured, nothing taken off.
+        assertEquals(137.0, LagTimeMath.realSeconds(137.0, null), 0.001)
+    }
 }

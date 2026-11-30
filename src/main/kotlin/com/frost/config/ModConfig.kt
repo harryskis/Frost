@@ -109,6 +109,8 @@ data class ModConfigData(
     // Drops Auto Croesus counts as worth nothing, and every drop it has seen in a chest, both by
     // the name a chest shows for them - see com.frost.dungeon.CroesusDrops. None are ignored at first.
     var croesusIgnoredDrops: MutableSet<String> = mutableSetOf(),
+    // Whether the ignored drops are used, so a list for one profile can be kept and switched off.
+    var croesusIgnoreDropsEnabled: Boolean = true,
     var croesusSeenDrops: MutableSet<String> = mutableSetOf(),
     // A dungeon map scanned from the world, drawn on the HUD at this position (GUI pixels from
     // the top-left of the screen) - see com.frost.dungeon.FunnyMap.
@@ -214,6 +216,29 @@ data class ModConfigData(
     // Lag Time - see com.frost.dungeon.LagTime. Shows the time a run lost to server lag in chat
     // once it ends.
     var lagTimeEnabled: Boolean = false,
+    // Blood Timer - see com.frost.dungeon.BloodTimer. The time since the blood door opened, where
+    // it's shown and how, then the Return to Blood warning and the 20s alert, and their sound.
+    var bloodTimerEnabled: Boolean = false,
+    var bloodTimerMageOnly: Boolean = false,
+    var bloodTimerRealTime: Boolean = false,
+    var bloodTimerX: Float = DEFAULT_BLOOD_TIMER_X,
+    var bloodTimerY: Float = DEFAULT_BLOOD_TIMER_Y,
+    var bloodTimerSize: Int = DEFAULT_BLOOD_TIMER_SIZE,
+    var bloodTimerColor: Int = DEFAULT_BLOOD_TIMER_COLOR,
+    var bloodWarningSeconds: Int = DEFAULT_BLOOD_WARNING_SECONDS,
+    var bloodWarningMessage: String = DEFAULT_BLOOD_WARNING_MESSAGE,
+    var bloodWarningColor: Int = DEFAULT_BLOOD_WARNING_COLOR,
+    var bloodDoneAlertEnabled: Boolean = true,
+    var bloodDoneMessage: String = DEFAULT_BLOOD_DONE_MESSAGE,
+    var bloodDoneColor: Int = DEFAULT_BLOOD_DONE_COLOR,
+    var bloodAlertX: Float = DEFAULT_KEY_NOTIFICATION_X,
+    var bloodAlertY: Float = DEFAULT_KEY_NOTIFICATION_Y,
+    var bloodAlertSize: Int = DEFAULT_KEY_NOTIFICATION_SIZE,
+    var bloodAlertSeconds: Int = DEFAULT_KEY_NOTIFICATION_SECONDS,
+    var bloodAlertSoundEnabled: Boolean = true,
+    var bloodAlertSound: String = DEFAULT_KEY_SOUND,
+    var bloodAlertSoundVolume: Int = DEFAULT_SOUND_PERCENT,
+    var bloodAlertSoundPitch: Int = DEFAULT_SOUND_PERCENT,
     // Instaclear Detection - see com.frost.dungeon.Instaclear. The on-screen message, its color
     // and how long it shows, then whether to tell the party and queue the floor again.
     var instaclearEnabled: Boolean = false,
@@ -289,6 +314,21 @@ const val DEFAULT_INSTACLEAR_MESSAGE = "Instacleared"
 const val DEFAULT_INSTACLEAR_COLOR = 0xFFFF5555.toInt()
 const val DEFAULT_INSTACLEAR_SECONDS = 3
 const val DEFAULT_INSTACLEAR_SOUND = "minecraft:block.note_block.pling"
+const val DEFAULT_BLOOD_TIMER_X = 0.5f
+const val DEFAULT_BLOOD_TIMER_Y = 0.6f
+const val DEFAULT_BLOOD_TIMER_SIZE = 150
+const val DEFAULT_BLOOD_TIMER_COLOR = 0xFFFF5555.toInt()
+const val DEFAULT_BLOOD_WARNING_SECONDS = 3
+const val MIN_BLOOD_WARNING_SECONDS = 1
+const val MAX_BLOOD_WARNING_SECONDS = 5
+const val DEFAULT_BLOOD_WARNING_MESSAGE = "Return to Blood!"
+const val DEFAULT_BLOOD_WARNING_COLOR = 0xFFFFAA00.toInt()
+const val DEFAULT_BLOOD_DONE_MESSAGE = "Kill Mobs!"
+
+// The 20s alert's first default, saved into configs before it changed; read as the new one.
+private const val OLD_BLOOD_DONE_MESSAGE = "20s Since Blood!"
+const val DEFAULT_BLOOD_DONE_COLOR = 0xFFFF5555.toInt()
+const val BLOOD_MESSAGE_MAX_LENGTH = 40
 const val DEFAULT_AUTO_CROESUS_DELAY = 400
 const val MIN_AUTO_CROESUS_DELAY = 150
 const val MAX_AUTO_CROESUS_DELAY = 1000
@@ -613,6 +653,79 @@ object ModConfig {
     fun isBatMessageEnabled(): Boolean = get().batMessageEnabled
     fun setBatMessageEnabled(enabled: Boolean) = update { it.batMessageEnabled = enabled }
 
+    fun isBloodTimerEnabled(): Boolean = get().bloodTimerEnabled
+    fun setBloodTimerEnabled(enabled: Boolean) = update { it.bloodTimerEnabled = enabled }
+
+    fun isBloodTimerMageOnly(): Boolean = get().bloodTimerMageOnly
+    fun setBloodTimerMageOnly(enabled: Boolean) = update { it.bloodTimerMageOnly = enabled }
+
+    fun isBloodTimerRealTime(): Boolean = get().bloodTimerRealTime
+    fun setBloodTimerRealTime(realTime: Boolean) = update { it.bloodTimerRealTime = realTime }
+
+    fun getBloodTimerX(): Float = get().bloodTimerX.coerceIn(0f, 1f)
+    fun getBloodTimerY(): Float = get().bloodTimerY.coerceIn(0f, 1f)
+    fun setBloodTimerPosition(x: Float, y: Float) = update {
+        it.bloodTimerX = x.coerceIn(0f, 1f)
+        it.bloodTimerY = y.coerceIn(0f, 1f)
+    }
+
+    fun getBloodTimerSize(): Int = get().bloodTimerSize.coerceIn(MIN_KEY_NOTIFICATION_SIZE, MAX_KEY_NOTIFICATION_SIZE)
+    fun setBloodTimerSize(size: Int) = update { it.bloodTimerSize = size.coerceIn(MIN_KEY_NOTIFICATION_SIZE, MAX_KEY_NOTIFICATION_SIZE) }
+
+    // Like the other color pickers, these only change memory; the picker saves on release.
+    fun getBloodTimerColor(): Int = get().bloodTimerColor
+    fun setBloodTimerColor(argb: Int) {
+        get().bloodTimerColor = argb
+    }
+
+    fun getBloodWarningSeconds(): Int = get().bloodWarningSeconds.coerceIn(MIN_BLOOD_WARNING_SECONDS, MAX_BLOOD_WARNING_SECONDS)
+    fun setBloodWarningSeconds(seconds: Int) = update { it.bloodWarningSeconds = seconds }
+
+    /** A blank message goes back to the default, rather than showing nothing. */
+    fun getBloodWarningMessage(): String = get().bloodWarningMessage.ifBlank { DEFAULT_BLOOD_WARNING_MESSAGE }
+    fun setBloodWarningMessage(message: String) = update { it.bloodWarningMessage = message.trim() }
+
+    fun getBloodWarningColor(): Int = get().bloodWarningColor
+    fun setBloodWarningColor(argb: Int) {
+        get().bloodWarningColor = argb
+    }
+
+    fun isBloodDoneAlertEnabled(): Boolean = get().bloodDoneAlertEnabled
+    fun setBloodDoneAlertEnabled(enabled: Boolean) = update { it.bloodDoneAlertEnabled = enabled }
+
+    fun getBloodDoneMessage(): String = get().bloodDoneMessage.takeUnless { it.isBlank() || it == OLD_BLOOD_DONE_MESSAGE } ?: DEFAULT_BLOOD_DONE_MESSAGE
+    fun setBloodDoneMessage(message: String) = update { it.bloodDoneMessage = message.trim() }
+
+    fun getBloodDoneColor(): Int = get().bloodDoneColor
+    fun setBloodDoneColor(argb: Int) {
+        get().bloodDoneColor = argb
+    }
+
+    fun getBloodAlertX(): Float = get().bloodAlertX.coerceIn(0f, 1f)
+    fun getBloodAlertY(): Float = get().bloodAlertY.coerceIn(0f, 1f)
+    fun setBloodAlertPosition(x: Float, y: Float) = update {
+        it.bloodAlertX = x.coerceIn(0f, 1f)
+        it.bloodAlertY = y.coerceIn(0f, 1f)
+    }
+
+    fun getBloodAlertSize(): Int = get().bloodAlertSize.coerceIn(MIN_KEY_NOTIFICATION_SIZE, MAX_KEY_NOTIFICATION_SIZE)
+    fun setBloodAlertSize(size: Int) = update { it.bloodAlertSize = size.coerceIn(MIN_KEY_NOTIFICATION_SIZE, MAX_KEY_NOTIFICATION_SIZE) }
+
+    fun getBloodAlertSeconds(): Int = get().bloodAlertSeconds.coerceIn(MIN_KEY_NOTIFICATION_SECONDS, MAX_KEY_NOTIFICATION_SECONDS)
+    fun setBloodAlertSeconds(seconds: Int) = update { it.bloodAlertSeconds = seconds }
+
+    fun isBloodAlertSoundEnabled(): Boolean = get().bloodAlertSoundEnabled
+    fun setBloodAlertSoundEnabled(enabled: Boolean) = update { it.bloodAlertSoundEnabled = enabled }
+
+    fun getBloodAlertSound(): String = get().bloodAlertSound.ifBlank { DEFAULT_KEY_SOUND }
+    fun setBloodAlertSound(id: String) = update { it.bloodAlertSound = id }
+
+    fun getBloodAlertSoundVolume(): Int = get().bloodAlertSoundVolume.coerceIn(0, MAX_SOUND_VOLUME)
+    fun setBloodAlertSoundVolume(volume: Int) = update { it.bloodAlertSoundVolume = volume }
+
+    fun getBloodAlertSoundPitch(): Int = get().bloodAlertSoundPitch.coerceIn(MIN_SOUND_PITCH, MAX_SOUND_PITCH)
+    fun setBloodAlertSoundPitch(pitch: Int) = update { it.bloodAlertSoundPitch = pitch }
+
     fun isInstaclearEnabled(): Boolean = get().instaclearEnabled
     fun setInstaclearEnabled(enabled: Boolean) = update { it.instaclearEnabled = enabled }
 
@@ -809,6 +922,12 @@ object ModConfig {
     fun setAutoCroesusKeyExtra(thousands: Int) = update { it.autoCroesusKeyExtra = thousands }
 
     fun getIgnoredCroesusDrops(): Set<String> = get().croesusIgnoredDrops
+
+    fun isCroesusIgnoreDropsEnabled(): Boolean = get().croesusIgnoreDropsEnabled
+    fun setCroesusIgnoreDropsEnabled(enabled: Boolean) = update { it.croesusIgnoreDropsEnabled = enabled }
+
+    /** The drops Auto Croesus counts as worth nothing: the ignored ones, unless they're switched off. */
+    fun getActiveIgnoredCroesusDrops(): Set<String> = if (isCroesusIgnoreDropsEnabled()) getIgnoredCroesusDrops() else emptySet()
     fun setCroesusDropIgnored(drop: String, ignored: Boolean) = update {
         if (ignored) it.croesusIgnoredDrops.add(drop) else it.croesusIgnoredDrops.remove(drop)
     }

@@ -17,6 +17,21 @@ object LagTimeMath {
 
     const val TICKS_PER_SECOND = 20.0
 
+    // The end of "☠ Defeated Livid in 02m 17s": Hypixel's own time for the run.
+    private val RUN_TIME = Regex("""in (?:(\d+)h ?)?(?:(\d+)m ?)?(\d+)s$""")
+    private const val SECONDS_PER_HOUR = 3600
+
+    /** The run's time in seconds as Hypixel shows it on the boss's "Defeated ... in 02m 17s" line,
+     * or null if the line doesn't end in one. */
+    fun parseRunSeconds(defeatedLine: String): Double? {
+        val match = RUN_TIME.find(defeatedLine.trim()) ?: return null
+        val (hours, minutes, seconds) = match.destructured
+        return (hours.toIntOrNull() ?: 0) * SECONDS_PER_HOUR + (minutes.toIntOrNull() ?: 0) * SECONDS_PER_MINUTE + seconds.toDouble()
+    }
+
+    /** Hypixel's [runSeconds] less the time [result] lost to lag - none if it couldn't be measured. */
+    fun realSeconds(runSeconds: Double, result: Result?): Double = (runSeconds - (result?.lostSeconds ?: 0.0)).coerceAtLeast(0.0)
+
     // Packets arrive about once a second, so this is only a few seconds at each end.
     private const val EDGE_WINDOW = 3
 
@@ -51,8 +66,8 @@ object LagTimeMath {
         return Result(wallSeconds, serverSeconds, lost)
     }
 
-    /** The chat line for a run's [result] over [realSeconds] of real time, from "Good luck." to the
-     * boss's defeat, like "Time lost to lag: 5.0s (Real Time 1m 13.3s)". [result] null means no
+    /** The chat line for a run's [result], with [realSeconds] - Hypixel's time for the run less the lag -
+     * like "Time lost to lag: 5.0s (Real Time 1m 13.3s)". [result] null means no
      * usable time packets. Colored by how much was lost: green under a second, yellow under five,
      * red above that. */
     fun formatLine(result: Result?, realSeconds: Double): String {

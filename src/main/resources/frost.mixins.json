@@ -3,6 +3,7 @@
   "package": "com.frost.mixin",
   "compatibilityLevel": "JAVA_25",
   "client": [
+    "ClientCommonPacketListenerMixin",
     "ClientPacketListenerMixin",
     "LocalPlayerAccessor",
     "MinecraftMixin",

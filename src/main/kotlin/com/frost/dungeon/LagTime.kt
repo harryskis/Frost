@@ -11,13 +11,14 @@ import net.minecraft.network.chat.Component
 
 /**
  * Lag Time: at the end of a dungeon run, tells you in chat how much of it the server lost to
- * lag, and how long it really took. The server's time packets (see ClientPacketListenerMixin) carry its world age, which
+ * lag, and how long it really took: the time Hypixel gives the run, less that. The server's time
+ * packets (see ClientPacketListenerMixin) carry its world age, which
  * only advances when it actually ticks; set against the real time they arrived in, a run in which
  * the server kept up shows nothing lost, and every second it fell behind is a second shown.
  *
- * A run is timed from Mort's "Good luck." to the boss's defeat, the same span Hypixel's own
- * clock covers. The line is held back until the end-of-run summary has finished printing, so it
- * lands under it rather than in the middle.
+ * Lag is measured from Mort's "Good luck." to the boss's defeat, the span Hypixel's own clock
+ * covers. The line is held back until the end-of-run summary has finished printing, so it lands
+ * under it rather than in the middle.
  */
 object LagTime {
     // Held back past the "> EXTRA STATS <" line, so the lines after it are on screen first.
@@ -34,7 +35,7 @@ object LagTime {
     private var hasPending = false
     private var level: ClientLevel? = null
 
-    // When "Good luck." came, and how long the run took from then to the boss's defeat.
+    // When "Good luck." came, and how long the run really took: Hypixel's time less the lag.
     private var startedAt = 0L
     private var realSeconds = 0.0
 
@@ -56,7 +57,7 @@ object LagTime {
         if (!ModConfig.isLagTimeEnabled()) return
         when {
             ChatParser.isDungeonStartMessage(text) -> start()
-            ChatParser.isBossDefeatedMessage(text) -> finish()
+            ChatParser.isBossDefeatedMessage(text) -> finish(text)
             ChatParser.isRunSummaryMessage(text) && hasPending -> printAt = System.currentTimeMillis() + AFTER_SUMMARY_MILLIS
         }
     }
@@ -72,7 +73,7 @@ object LagTime {
         startedAt = System.nanoTime()
     }
 
-    private fun finish() {
+    private fun finish(defeatedLine: String) {
         val measured = synchronized(this) {
             if (!running) return
             running = false
@@ -82,7 +83,9 @@ object LagTime {
             }
         }
         pending = measured
-        realSeconds = (System.nanoTime() - startedAt) / NANOS_PER_SECOND
+        // Hypixel's own time for the run, less the lag; timed here only if its line has none.
+        realSeconds = LagTimeMath.parseRunSeconds(defeatedLine)?.let { LagTimeMath.realSeconds(it, measured) }
+            ?: (System.nanoTime() - startedAt) / NANOS_PER_SECOND
         hasPending = true
         printAt = System.currentTimeMillis() + FALLBACK_MILLIS
     }
