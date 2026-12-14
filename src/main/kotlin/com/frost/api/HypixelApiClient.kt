@@ -1,5 +1,6 @@
 package com.frost.api
 
+import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import org.slf4j.LoggerFactory
 import java.net.URI
@@ -161,6 +162,40 @@ object HypixelApiClient {
             return BestTimeResult.Error("no $recordLabel record for $floorLabel")
         }
         return BestTimeResult.Success(record.asLong)
+    }
+
+    sealed class MemberResult {
+        data class Success(val member: JsonObject) : MemberResult()
+        data class Error(val message: String) : MemberResult()
+    }
+
+    /** Fetches [uuid]'s data on their selected SkyBlock profile, for Party Finder Warn. */
+    fun fetchSelectedMemberAsync(uuid: UUID, apiKey: String): CompletableFuture<MemberResult> {
+        val undashed = uuid.toString().replace("-", "")
+        val request = HttpRequest.newBuilder()
+            .uri(URI.create("https://api.hypixel.net/v2/skyblock/profiles?uuid=$undashed"))
+            .header("API-Key", apiKey)
+            .timeout(Duration.ofSeconds(10))
+            .GET()
+            .build()
+
+        return client.sendAsync(request, HttpResponse.BodyHandlers.ofString())
+            .thenApply { response -> parseSelectedMember(response.statusCode(), response.body(), undashed) }
+            .exceptionally { e -> MemberResult.Error(e.message ?: "request failed") }
+    }
+
+    internal fun parseSelectedMember(statusCode: Int, body: String, undashedUuid: String): MemberResult {
+        val json = runCatching { JsonParser.parseString(body).asJsonObject }.getOrNull()
+        if (json?.get("success")?.asBoolean != true) {
+            return MemberResult.Error(json?.get("cause")?.asString ?: "HTTP $statusCode")
+        }
+        val profiles = json.getAsJsonArray("profiles")
+        if (profiles == null || profiles.size() == 0) return MemberResult.Error("no SkyBlock profiles")
+        val selected = profiles.firstOrNull { it.asJsonObject.get("selected")?.asBoolean == true }?.asJsonObject
+            ?: return MemberResult.Error("no selected profile")
+        val member = selected.getAsJsonObject("members")?.getAsJsonObject(undashedUuid)
+            ?: return MemberResult.Error("not found in their selected profile")
+        return MemberResult.Success(member)
     }
 
     /** Fallback UUID lookup for a username not currently visible in the client's tab list. */

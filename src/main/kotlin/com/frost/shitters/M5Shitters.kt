@@ -184,7 +184,9 @@ object M5Shitters {
             learnNamesInGame(client)
             updateTabList(client)
         }
-        if (!ModConfig.isM5ShittersEnabled()) return
+        // Party Finder Warn's shitter check needs the list too, even with M5 Shitters itself off.
+        val listNeeded = ModConfig.isM5ShittersEnabled() || (ModConfig.isPartyFinderWarnEnabled() && ModConfig.isPfWarnShitter())
+        if (!listNeeded) return
         UuidNames.tick()
         val url = ModConfig.getM5ShittersUrl()
         if (url.isBlank()) {

@@ -1,12 +1,10 @@
 package com.frost.dungeon
 
 /**
- * The timing behind [BloodTimer], kept free of Minecraft types so it's unit-testable. Blood's
- * 20 seconds are counted in server ticks, 20 a second, so lag stretches them just as it does for
- * the server.
+ * The timing behind [BloodTimer], kept free of Minecraft types so it's unit-testable. The timer,
+ * its warning and its Kill Alert all go by one clock: a stopwatch, or the server's ticks.
  */
 object BloodTimerRules {
-    const val BLOOD_SECONDS = 20.0
     private const val TICKS_PER_SECOND = 20.0
 
     // No ticks counted after this long means the server isn't sending them, so real time stands in.
@@ -17,10 +15,12 @@ object BloodTimerRules {
     fun tickSeconds(ticks: Int, realSeconds: Double): Double =
         if (ticks == 0 && realSeconds > NO_TICKS_GRACE_SECONDS) realSeconds else ticks / TICKS_PER_SECOND
 
-    /** Whether it's time for the Return to Blood warning, [warningSeconds] before the 20 are up. */
-    fun warningDue(tickSeconds: Double, warningSeconds: Int): Boolean = tickSeconds >= BLOOD_SECONDS - warningSeconds
+    /** Whether it's time for the Return to Blood warning, [warningSeconds] before the Kill Alert's
+     * [killSeconds]. */
+    fun warningDue(seconds: Double, warningSeconds: Int, killSeconds: Int): Boolean = seconds >= killSeconds - warningSeconds
 
-    fun isOver(tickSeconds: Double): Boolean = tickSeconds >= BLOOD_SECONDS
+    /** Whether the Kill Alert's [killSeconds] have passed, which also ends the timer. */
+    fun isOver(seconds: Double, killSeconds: Int): Boolean = seconds >= killSeconds
 
     /** Whether Only on Mage lets the timer run for someone playing [playerClass]. A class that
      * hasn't been read yet lets it through, rather than risk missing blood. */

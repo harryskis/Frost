@@ -1,16 +1,24 @@
 package com.frost.dungeon
 
+import com.frost.util.PartyChat
 import com.frost.Frost
 import com.frost.config.ModConfig
 import com.frost.gui.BigAlert
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry
+import net.minecraft.client.Minecraft
 import net.minecraft.resources.Identifier
 
 /**
- * Warns when the dungeon has a short blood rush. Fed by [FunnyMap]'s scan, whose chunks arrive in
- * bursts, so nothing is judged until the layout has stopped changing for a moment - otherwise
- * every dungeon would look like a possible short rush for the first second, with nothing loaded.
- * Each message only shows once per dungeon, and none at all once the run has started.
+ * Map Cycle Helper's blood rush checks. Warns when the dungeon has a short blood rush, of the kinds
+ * toggled (2 Room, Possible 2 Room, 3 Room, Possible 3 Room), which also stops [MapCycle] queueing
+ * again; and with Announce Blood Rush, tells the party which rooms it goes through.
+ *
+ * Fed by [FunnyMap]'s scan for as long as everyone's still in the starting room, so a short rush
+ * that only shows once more of the map has loaded - from walking around - is still caught. Chunks
+ * arrive in bursts, so nothing is judged until the layout has stopped changing for a moment;
+ * otherwise every dungeon would look like a possible short rush for the first second, with
+ * nothing loaded. Each alert and announcement only comes once per dungeon, and none at all once
+ * the run has started.
  */
 object BloodRushAlert {
     private val HUD_ID = Identifier.fromNamespaceAndPath(Frost.MOD_ID, "blood_rush_alert")
@@ -21,13 +29,12 @@ object BloodRushAlert {
     // The last dungeon's sidebar can linger for a moment on arriving in a new one. Shorter than
     // SETTLE_MILLIS, so joining a run already in progress still can't get an alert in first.
     private const val STALE_SIDEBAR_MILLIS = 1500L
-    private const val SHORT_RUSH = 2
-    private const val MEDIUM_RUSH = 3
 
     private val RED = 0xFFFF2020.toInt()
     private val YELLOW = 0xFFFFE14D.toInt()
 
     private val alerted = mutableSetOf<String>()
+    private val announced = mutableSetOf<String>()
     private var layoutSize = -1
     private var settledAt = 0L
     private var text = ""
@@ -44,6 +51,7 @@ object BloodRushAlert {
 
     fun reset() {
         alerted.clear()
+        announced.clear()
         layoutSize = -1
         showUntil = 0
         runStarted = false
@@ -55,6 +63,7 @@ object BloodRushAlert {
         if (System.currentTimeMillis() - resetAt < STALE_SIDEBAR_MILLIS) return
         runStarted = true
         showUntil = 0
+        MapCycle.onRunStarted()
     }
 
     /** [unknownGaps] are the gaps that haven't loaded yet, which could still hold a door. */
@@ -69,26 +78,34 @@ object BloodRushAlert {
         if (now < settledAt) return
 
         val known = FunnyMapLayout.bloodRushRoomCount(rooms, doors, unknownGaps)
-        if (known != null) {
-            alertFor(known, "")
-        } else if (ModConfig.isAlertOnPossibleEnabled()) {
-            // The fewest rooms it could still turn out to be, so a rush that could be 2 rooms is
-            // also one that could be 3 - the shorter one is what's worth saying.
-            FunnyMapLayout.possibleBloodRushRoomCount(rooms, doors, unknownGaps)?.let { alertFor(it.coerceAtLeast(SHORT_RUSH), "?") }
+        val possible = if (known == null) FunnyMapLayout.possibleBloodRushRoomCount(rooms, doors, unknownGaps) else null
+        val count = known ?: possible ?: return
+        val isPossible = known == null
+
+        MapCycleRules.alertFor(count, isPossible, wanted())?.let(::alert)
+        if (ModConfig.isAnnounceBloodRushEnabled() && MapCycleRules.isWorthAnnouncing(count, isPossible)) {
+            val path = FunnyMapLayout.bloodRushPath(rooms, doors, unknownGaps) ?: return
+            announce(MapCycleRules.announcement(FunnyMapLayout.roomNamesOn(path, rooms), count, isPossible))
         }
     }
 
-    private fun alertFor(roomCount: Int, suffix: String) {
-        when {
-            roomCount <= SHORT_RUSH -> show("$roomCount ${if (roomCount == 1) "ROOM" else "ROOMS"}$suffix", RED)
-            roomCount == MEDIUM_RUSH && ModConfig.isAlertThreeRoomEnabled() -> show("$roomCount ROOMS$suffix", YELLOW)
-        }
-    }
+    private fun wanted() = MapCycleRules.Wanted(
+        twoRoom = ModConfig.isMapCycleTwoRoom(),
+        possibleTwoRoom = ModConfig.isMapCyclePossibleTwoRoom(),
+        threeRoom = ModConfig.isMapCycleThreeRoom(),
+        possibleThreeRoom = ModConfig.isMapCyclePossibleThreeRoom(),
+    )
 
-    private fun show(message: String, messageColor: Int) {
-        if (!alerted.add(message)) return
-        text = message
-        color = messageColor
+    private fun alert(found: MapCycleRules.Alert) {
+        MapCycle.pause(found.text)
+        if (!alerted.add(found.text)) return
+        text = found.text
+        color = if (found.short) RED else YELLOW
         showUntil = System.currentTimeMillis() + ALERT_MILLIS
+    }
+
+    private fun announce(line: String) {
+        if (!announced.add(line)) return
+        Minecraft.getInstance().player?.connection?.sendCommand("pc ${PartyChat.safe(line)}")
     }
 }

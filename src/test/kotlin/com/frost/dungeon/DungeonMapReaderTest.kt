@@ -131,13 +131,21 @@ class DungeonMapReaderTest {
     }
 
     @Test
-    fun `the entrance's sides with nothing drawn behind them have no door`() {
+    fun `an opened room's sides with nothing drawn behind them have no door`() {
         val layout = DungeonMapReader.PixelLayout(16, 5, 5)
         // Entrance at (2, 5), with a gray room through its door to the left and a real room above.
         val colors = mapWith(layout, GridPos(2, 5) to entrance, GridPos(1, 5) to gray, GridPos(2, 4) to normal)
-        // Only the right side is blank; the bottom row has nothing below it on the grid.
-        assertEquals(setOf(MapGap(GridPos(2, 5), horizontal = true)), DungeonMapReader.entranceWalls(colors, layout))
-        // No entrance on the map, nothing to go by.
-        assertEquals(emptySet(), DungeonMapReader.entranceWalls(mapWith(layout, GridPos(1, 5) to gray), layout))
+        val expected = setOf(
+            // The entrance's right side; the bottom row has nothing below it on the grid.
+            MapGap(GridPos(2, 5), horizontal = true),
+            // The room above is opened too, and blank on its other three sides.
+            MapGap(GridPos(1, 4), horizontal = true),
+            MapGap(GridPos(2, 4), horizontal = true),
+            MapGap(GridPos(2, 3), horizontal = false),
+        )
+        // Not the gray room's own sides, which aren't known until it's entered.
+        assertEquals(expected, DungeonMapReader.walls(colors, layout))
+        // Nothing opened on the map, nothing to go by.
+        assertEquals(emptySet(), DungeonMapReader.walls(mapWith(layout, GridPos(1, 5) to gray), layout))
     }
 }

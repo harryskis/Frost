@@ -26,6 +26,7 @@ import net.minecraft.world.phys.EntityHitResult
 import java.util.Optional
 import java.util.concurrent.CompletableFuture
 import kotlin.math.abs
+import kotlin.random.Random
 
 /**
  * Auto Croesus: opening the Croesus menu with this on claims every run's chests by itself, oldest
@@ -89,6 +90,8 @@ object AutoCroesus {
     private var stableSince = 0L
     private var clickedOn: String? = null
     private var lastClickAt = 0L
+    // How long to wait after the last click: the Click Delay, plus a fresh random amount with Random Delay.
+    private var clickDelay = 0L
     private var lastProgressAt = 0L
     private var closedSince = 0L
 
@@ -126,7 +129,7 @@ object AutoCroesus {
             reopening = false
             reopenTries = 0
         }
-        if (now - lastProgressAt > maxOf(MIN_STUCK_MILLIS, ModConfig.getAutoCroesusDelay() * 6L)) return stop("§cStopped - $title didn't change after a click.")
+        if (now - lastProgressAt > maxOf(MIN_STUCK_MILLIS, clickDelay * 6L)) return stop("§cStopped - $title didn't change after a click.")
 
         val loading = prices
         if (loading != null) {
@@ -142,7 +145,7 @@ object AutoCroesus {
             stableSince = now
             return
         }
-        if (now - stableSince < SETTLE_MILLIS || now - lastClickAt < ModConfig.getAutoCroesusDelay() || current == clickedOn) return
+        if (now - stableSince < SETTLE_MILLIS || now - lastClickAt < clickDelay || current == clickedOn) return
 
         when {
             CROESUS_TITLE.matches(title) -> onCroesus(menu, title)
@@ -154,7 +157,7 @@ object AutoCroesus {
 
     /** Right-clicks Croesus to open the menu again after a chest, once the click delay has passed. */
     private fun reopen(client: Minecraft, now: Long) {
-        if (now - lastClickAt < ModConfig.getAutoCroesusDelay() || now - lastReopenAt < REOPEN_RETRY_MILLIS) return
+        if (now - lastClickAt < clickDelay || now - lastReopenAt < REOPEN_RETRY_MILLIS) return
         if (reopenTries >= REOPEN_TRIES) return stop("§cStopped - Croesus didn't open again.")
         val player = client.player ?: return stop(null)
         val npc = findCroesus(client) ?: return stop("§cStopped - couldn't find Croesus nearby to open the menu again.")
@@ -163,6 +166,9 @@ object AutoCroesus {
         reopenTries++
         lastReopenAt = now
         lastProgressAt = now
+        // Counts as a click, so the first one in the menu it opens waits its delay too.
+        lastClickAt = now
+        clickDelay = nextClickDelay()
     }
 
     /** The Croesus NPC: the entity standing under the floating "Croesus" name, which is an armor
@@ -193,6 +199,7 @@ object AutoCroesus {
         reopening = false
         reopenTries = 0
         lastReopenAt = 0L
+        clickDelay = nextClickDelay()
         lastProgressAt = System.currentTimeMillis()
         if (!SkyblockPrices.isFresh) {
             tell("§7Getting prices...")
@@ -345,8 +352,15 @@ object AutoCroesus {
         client.gameMode?.handleContainerInput(menu.containerId, slot, 0, ContainerInput.PICKUP, player) ?: return stop(null)
         val now = System.currentTimeMillis()
         clickedOn = signature
+        clickDelay = nextClickDelay()
         lastClickAt = now
         lastProgressAt = now
+    }
+
+    /** The Click Delay, plus up to the Random Delay more when that's on, picked afresh each time. */
+    private fun nextClickDelay(): Long {
+        val extra = if (ModConfig.isAutoCroesusRandomDelayEnabled()) Random.nextInt(0, ModConfig.getAutoCroesusRandomDelayMax() + 1) else 0
+        return ModConfig.getAutoCroesusDelay().toLong() + extra
     }
 
     /** Which page of runs is showing: each arrow's tooltip names the page it goes to. */

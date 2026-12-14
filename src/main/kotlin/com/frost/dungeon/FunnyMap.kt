@@ -11,6 +11,7 @@ import com.frost.util.TextUtils
 import com.mojang.blaze3d.platform.InputConstants
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry
+import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.multiplayer.ClientLevel
@@ -72,6 +73,12 @@ object FunnyMap {
     private val opened = mutableSetOf<GridPos>()
     private val tileCheckmarks = mutableMapOf<GridPos, MapCheckmark>()
     private val foundSecrets = mutableMapOf<RoomDatabase.RoomInfo, Int>()
+
+    // What NoammAddons' websocket has shared - see NoammBridge. Rooms only fill tiles Frost's own
+    // scan hasn't identified, and found secrets are kept by room name, as a room may be shared
+    // before it's been scanned.
+    private val sharedRooms = mutableMapOf<GridPos, RoomDatabase.RoomInfo>()
+    private val sharedSecrets = mutableMapOf<String, Int>()
     private var teamSecrets = 0
     private var secretsPercent = 0.0
     private var bloodRush: BloodRushPath? = null
@@ -80,8 +87,8 @@ object FunnyMap {
     private val loadedGaps = mutableSetOf<MapGap>()
     private val joinedGaps = mutableSetOf<MapGap>()
 
-    // The entrance's sides the in-game map shows no door on, from its latest read.
-    private var entranceWalls: Set<MapGap> = emptySet()
+    // The opened rooms' sides the in-game map shows no door on, from its latest read.
+    private var mapWalls: Set<MapGap> = emptySet()
 
     /** The fairy room's unopened ways out, for Fairy Door ESP. */
     var fairyExitDoors: List<MapGap> = emptyList()
@@ -115,7 +122,10 @@ object FunnyMap {
 
     fun register() {
         ClientTickEvents.END_CLIENT_TICK.register { client -> onTick(client) }
-        HudElementRegistry.addLast(HUD_ID) { context, tracker -> drawHud(context, tracker.getGameTimeDeltaPartialTick(true)) }
+        // Drawn before the tab list, so holding Tab shows the list over the map rather than under it.
+        HudElementRegistry.attachElementBefore(VanillaHudElements.PLAYER_LIST, HUD_ID) { context, tracker ->
+            drawHud(context, tracker.getGameTimeDeltaPartialTick(true))
+        }
     }
 
     /** Fed the visible tab list lines, in the order they're displayed, by Frost's own polling. */
@@ -139,7 +149,7 @@ object FunnyMap {
         val layout = mapLayout ?: DungeonMapReader.findLayout(colors)?.also { mapLayout = it } ?: return
         teammateMarkers = matchMarkers(decorations, layout)
         opened += DungeonMapReader.openedTiles(colors, layout)
-        entranceWalls = DungeonMapReader.entranceWalls(colors, layout)
+        mapWalls = DungeonMapReader.walls(colors, layout)
         // A room never un-finishes, so a tile that has shown green keeps it.
         for ((tile, checkmark) in DungeonMapReader.checkmarks(colors, layout)) {
             if (tileCheckmarks[tile] != MapCheckmark.GREEN) tileCheckmarks[tile] = checkmark
@@ -192,6 +202,40 @@ object FunnyMap {
         foundSecrets[room] = maxOf(foundSecrets[room] ?: 0, found)
     }
 
+    /** Fed what NoammAddons' websocket shares, by [NoammBridge]. */
+    fun onShared(message: NoammMessages.Message) {
+        when (message) {
+            is NoammMessages.Message.Room -> {
+                val room = roomsByName[message.name.lowercase()] ?: return
+                sharedRooms[message.tile] = room
+            }
+            // A door read from the world wins, except that a special door is never downgraded.
+            is NoammMessages.Message.Door -> {
+                val known = doors[message.gap]
+                if (known == null || (known == DoorKind.NORMAL && message.kind != DoorKind.NORMAL)) doors[message.gap] = message.kind
+            }
+            is NoammMessages.Message.Secrets -> {
+                val name = message.room.lowercase()
+                sharedSecrets[name] = maxOf(sharedSecrets[name] ?: 0, message.found)
+            }
+        }
+    }
+
+    private val roomsByName: Map<String, RoomDatabase.RoomInfo> by lazy {
+        RoomDatabase.allRooms.associateBy { it.name.lowercase() }
+    }
+
+    /** Each room's found secrets: the most either the action bar or a teammate has reported. */
+    private fun withSharedSecrets(shown: Collection<RoomDatabase.RoomInfo>): Map<RoomDatabase.RoomInfo, Int> {
+        if (sharedSecrets.isEmpty()) return foundSecrets
+        val merged = HashMap(foundSecrets)
+        for (room in shown.toSet()) {
+            val shared = sharedSecrets[room.name.lowercase()] ?: continue
+            merged[room] = maxOf(merged[room] ?: 0, shared.coerceAtMost(room.secrets))
+        }
+        return merged
+    }
+
     /** Skipped while a screen is open, so typing or binding the key can't also fire it. */
     private fun checkModeKey(client: Minecraft) {
         val key = ModConfig.getFunnyMapModeKey()
@@ -230,6 +274,8 @@ object FunnyMap {
             opened.clear()
             tileCheckmarks.clear()
             foundSecrets.clear()
+            sharedRooms.clear()
+            sharedSecrets.clear()
             teamSecrets = 0
             secretsPercent = 0.0
             bloodRush = null
@@ -238,7 +284,7 @@ object FunnyMap {
             fairyExitDoors = emptyList()
             loadedGaps.clear()
             joinedGaps.clear()
-            entranceWalls = emptySet()
+            mapWalls = emptySet()
             BloodRushAlert.reset()
             mapLayout = null
             partyNames = emptySet()
@@ -249,12 +295,12 @@ object FunnyMap {
             starMobs.clear()
         }
         if (level == null || !inCatacombs) return
-        // Fairy Door ESP and Blood Rush Alert read the same layout, so the scan has to run for
+        // Fairy Door ESP and Map Cycle Helper read the same layout, so the scan has to run for
         // either of those alone too.
         val mapEnabled = ModConfig.isFunnyMapEnabled()
         if (mapEnabled) updateStarMobs(level, client)
-        // Instaclear Detection only needs it for room names.
-        if (!mapEnabled && !ModConfig.isFairyDoorEspEnabled() && !isBloodRushAlertActive() && !ModConfig.isInstaclearEnabled()) return
+        // Instaclear Detection and Puzzle Done Messages only need it for room names.
+        if (!mapEnabled && !ModConfig.isFairyDoorEspEnabled() && !isBloodRushAlertActive() && !ModConfig.isInstaclearEnabled() && !ModConfig.isPuzzleDoneEnabled()) return
         if (++tickCounter % SCAN_INTERVAL_TICKS != 0) return
         scan(level)
         // Once the real map is available it's the authority - a dead teammate's ghost can fly
@@ -270,7 +316,7 @@ object FunnyMap {
         }
     }
 
-    private fun isBloodRushAlertActive() = ModConfig.isFunnyModeEnabled() && ModConfig.isBloodRushAlertEnabled()
+    private fun isBloodRushAlertActive() = ModConfig.isMapCycleHelperEnabled()
 
     private fun scan(level: ClientLevel) {
         for (tile in FunnyMapLayout.tiles) {
@@ -289,10 +335,13 @@ object FunnyMap {
         for (gap in FunnyMapLayout.gaps) {
             val (x, z) = FunnyMapLayout.gapColumn(gap)
             if (WorldRoomScanner.isColumnLoaded(level, x, z)) loadedGaps += gap
-            // The map says there's no door here, whatever blocks the entrance is built out with.
-            if (gap in entranceWalls) {
+            // The map says there's no door here, whatever blocks a room is built out with. Coal or
+            // red terracotta in the gap is still a wither or blood door, though.
+            if (gap in mapWalls) {
                 joinedGaps -= gap
-                doors.remove(gap)
+                fun DoorKind?.special() = this?.takeIf { it != DoorKind.NORMAL }
+                val special = doors[gap].special() ?: scanDoor(level, gap).special()
+                if (special != null) doors[gap] = special else doors.remove(gap)
                 continue
             }
             // Part of a room rather than a door, even where a room's middle is air or happens to
@@ -311,7 +360,7 @@ object FunnyMap {
         }
         val unknownGaps = FunnyMapLayout.gaps.toSet() - loadedGaps
         val completedLs = LRoomLayouts.complete(rooms, tileCores, LRoomMemory::layoutOf)
-        layoutRooms = FunnyMapLayout.withInferredTiles(completedLs, joinedGaps, unknownGaps)
+        layoutRooms = FunnyMapLayout.withInferredTiles(sharedRooms + completedLs, joinedGaps, unknownGaps)
         bloodRush = FunnyMapLayout.bloodRushPath(layoutRooms, doors, unknownGaps)
         fairyExitDoors = FunnyMapLayout.fairyExitDoors(layoutRooms, doors).filter { isWitherDoorClosed(level, it) }
         if (isBloodRushAlertActive() && !bloodDoorOpened) {
@@ -407,7 +456,7 @@ object FunnyMap {
             doors,
             FunnyMapLayout.expandToWholeRooms(opened, shownRooms),
             FunnyMapLayout.roomCheckmarks(tileCheckmarks, shownRooms),
-            foundSecrets,
+            withSharedSecrets(shownRooms.values),
             bloodRush.takeUnless { bloodDoorOpened },
             teamSecrets,
             FunnyMapLayout.totalSecrets(teamSecrets, secretsPercent),

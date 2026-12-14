@@ -62,6 +62,7 @@ Any on-screen text Frost draws can be moved, resized and recolored from that fea
 **Dungeon Map**: a movable map on your HUD.
 - It shows opened rooms and puts party members on it as skin heads that turn with them.
 - Room names turn green when a room is cleared, and secret counts appear once they're all found.
+- **Use NA Websocket**: with NoammAddons installed, the map also uses what its websocket shares, meaning rooms and doors other players have seen and each room's secrets found. Frost only listens on NoammAddons' own connection (with Noamm's OK) and never signs in to it itself.
 
 <details>
 <summary>Map settings</summary>
@@ -84,7 +85,12 @@ Any on-screen text Frost draws can be moved, resized and recolored from that fea
 - Only rooms your client has loaded can show, so far-away rooms fill in as you get closer.
 - **Toggle Funny** turns it on and off with a key.
 - **Star Mobs** marks the starred mobs in your room.
-- **Blood Rush Alert** warns you in big text when the blood rush is only 2 rooms. **Alert 3 Room** also warns at 3, and **Alert on Possible** warns when rooms that haven't loaded yet could make it that short.
+
+**Map Cycle Helper**: helps you find a dungeon with a short blood rush, read from the world before anything's opened.
+- **2 Room**, **Possible 2 Room**, **3 Room** and **Possible 3 Room** each show a big alert ("2 ROOMS", "3 ROOMS?"...) when that kind of blood rush turns up. "Possible" means the part of the dungeon that hasn't loaded yet could still make it that short.
+- **Map Cycle** queues the same floor again as soon as Hypixel's 30 seconds between runs are up, over and over, until one of those blood rushes turns up. It keeps checking as you walk around and load more of the map, and never leaves a run that's started.
+- **Announce Blood Rush** tells your party the rooms, like `Blood Rush: Hallway / Cathedral (2)`, or `Blood Rush: Red Blue / Pit / ? (Possible 3 room)` while part of it hasn't loaded.
+- **Auto Party** saves your last full party from a dungeon. Press the **Party Key** to invite them all with one `/p`, or set your own **Party Command** instead; once everyone has joined, it warps the party 2 seconds later.
 
 ### Run tracking
 
@@ -124,9 +130,10 @@ Any room not listed is worth **1**. `/frost roomweights reset` restores these.
 - It can also tell your party `[Frost] <Room> Instacleared`.
 - **Auto Restart on IC** queues the same floor again once Hypixel's 30-second cooldown is over (party leader only).
 
-**Blood Timer**: once the blood door opens, shows how long it's been, in **Tick Time** (the default) or **Real Time**. Tick time is counted in server ticks, so it slows down with lag.
-- **Return to Blood Warning** alerts you 1 to 5 seconds before 20 seconds of tick time are up.
-- **20s Alert** ("Kill Mobs!") fires at 20 seconds, then the timer disappears.
+**Blood Timer**: once the blood door opens, shows how long it's been. **Tick Time** (the default) is a stopwatch from the moment blood opens; **Real Time** counts the server's ticks, so it slows down with lag.
+- **Kill Alert** ("Kill Mobs!") fires once the **Kill Alert Time** (10 to 30 seconds, 20 by default) has passed, then the timer disappears.
+- **Return to Blood Warning** alerts you 1 to 5 seconds before the Kill Alert.
+- Both alerts go by the same clock as the timer, so they fire right as it reaches their time.
 - **Only on Mage** limits it to runs where you're Mage.
 
 Each alert's message, color, position, size, duration and sound can be changed, and each has a **Test** button.
@@ -146,10 +153,19 @@ Each alert's message, color, position, size, duration and sound can be changed, 
 - Each message has its own toggle.
 - The Mimic and Prince messages are sent at most once per run, and not if someone already said it.
 
+**Puzzle Done Messages**: sends "Blaze Done!", "Tic Tac Toe Done!" or "Creeper Beams Done!" to party chat when you finish that puzzle, each with its own toggle.
+- It goes out the moment the puzzle finishes: the last blaze dying, the Creeper Beams creeper starting to ignite, or your last Tic Tac Toe move once the bot can only tie. Only the solver sends it.
+- Each is sent at most once per run, and not if someone already said it.
+
 **M5 Shitters**: shows players on the M5 Shitters list in red in chat, Party Finder and the tab list.
 - Click a party in Party Finder, or a red name in chat, to see why they're listed.
 - **Database** lets you use your own list instead: a Google Sheet, Pastebin, GitHub file, or any JSON, CSV or text file.
 - `/frost shitters add | remove | reason | list | reload` manages your own additions.
+
+**Party Finder Warn**: when someone joins through Party Finder, checks their profile and warns your party in party chat.
+- Each check has its own toggle: **Murkbat Shards**, **Prince Shards** and **Folf Shards** (not maxed, with how many are missing), **Thorns / Reflection** (on any armor piece they're wearing) and **Shitter List**.
+- Everything found goes in one line, like `[Frost] Warning Bdlt for: Missing 32 Prince shards, Thorns on armor`. A listed player gets `Warning: Bdlt is on the shitter list for: <reason>`.
+- The shard and armor checks need a Hypixel API key, and the armor check needs the player's inventory API on.
 
 ### Croesus
 
@@ -158,6 +174,7 @@ Each alert's message, color, position, size, duration and sound can be changed, 
 **Auto Croesus**: claims your run chests for you. Stand next to Croesus and open its menu.
 - It works from your oldest run to your newest.
 - In each run it opens the most profitable chest, using live Bazaar and lowest-BIN prices.
+- **Click Delay** sets the wait between clicks. **Random Delay** adds a random extra wait to each click, up to **Random Delay Max** (1-500ms).
 - **Use Dungeon Chest Key** also opens the second chest when it's worth more than a key plus your **Key Profit Threshold**.
 - **Ignored Drops** counts the drops you choose as worthless (handy on ironman). **Use Ignored Drops** turns that list on or off without clearing it.
 - It stops with a sound and an alert on a Livid Dye, so you can open that chest yourself. It also skips runs with loot it can't price.
@@ -203,7 +220,7 @@ Every app that controls Spotify needs its own free Spotify developer app. Frost 
 
 ## Use at your own risk
 
-Some features act for you: **Auto Croesus** clicks menus, **M5 Auto Ult** presses a key, and **Aim Assist** and **Leap Fix** move your camera. Hypixel's rules don't allow automating actions like these. All of them are off by default, and using them is your choice.
+Some features act for you: **Auto Croesus** clicks menus, **Map Cycle** and **Auto Party** send commands, **M5 Auto Ult** presses a key, and **Aim Assist** and **Leap Fix** move your camera. Hypixel's rules don't allow automating actions like these. All of them are off by default, and using them is your choice.
 
 ## Commands
 

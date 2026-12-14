@@ -16,12 +16,17 @@ class BloodTimerRulesTest {
     }
 
     @Test
-    fun `the warning comes its seconds before 20, and the timer ends at 20`() {
-        assertFalse(BloodTimerRules.warningDue(16.95, 3))
-        assertTrue(BloodTimerRules.warningDue(17.0, 3))
-        assertTrue(BloodTimerRules.warningDue(15.0, 5))
-        assertFalse(BloodTimerRules.isOver(19.95))
-        assertTrue(BloodTimerRules.isOver(20.0))
+    fun `the warning comes its seconds before the Kill Alert, and the timer ends at it`() {
+        assertFalse(BloodTimerRules.warningDue(16.95, 3, 20))
+        assertTrue(BloodTimerRules.warningDue(17.0, 3, 20))
+        assertTrue(BloodTimerRules.warningDue(15.0, 5, 20))
+        assertFalse(BloodTimerRules.isOver(19.95, 20))
+        assertTrue(BloodTimerRules.isOver(20.0, 20))
+        // A Kill Alert moved to 25s moves the warning with it.
+        assertFalse(BloodTimerRules.warningDue(21.95, 3, 25))
+        assertTrue(BloodTimerRules.warningDue(22.0, 3, 25))
+        assertFalse(BloodTimerRules.isOver(24.95, 25))
+        assertTrue(BloodTimerRules.isOver(25.0, 25))
     }
 
     @Test

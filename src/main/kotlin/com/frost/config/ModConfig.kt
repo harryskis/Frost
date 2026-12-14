@@ -104,6 +104,9 @@ data class ModConfigData(
     // and how far a second chest has to beat a Dungeon Chest Key's price, in thousands of coins.
     var autoCroesusEnabled: Boolean = false,
     var autoCroesusDelay: Int = DEFAULT_AUTO_CROESUS_DELAY,
+    // Random Delay: up to this many more milliseconds, picked afresh for every click.
+    var autoCroesusRandomDelay: Boolean = false,
+    var autoCroesusRandomDelayMax: Int = DEFAULT_AUTO_CROESUS_RANDOM_DELAY,
     var autoCroesusUseKey: Boolean = true,
     var autoCroesusKeyExtra: Int = DEFAULT_AUTO_CROESUS_KEY_EXTRA,
     // Drops Auto Croesus counts as worth nothing, and every drop it has seen in a chest, both by
@@ -160,10 +163,31 @@ data class ModConfigData(
     var starMobEspFilled: Boolean = false,
     // The color picker's saved colors, shared by every picker: ARGB, by slot.
     var favoriteColors: MutableMap<Int, Int> = mutableMapOf(),
-    // Warns of a short blood rush - see com.frost.dungeon.BloodRushAlert. Part of Funny Map.
-    var bloodRushAlertEnabled: Boolean = false,
-    var alertThreeRoomEnabled: Boolean = false,
-    var alertOnPossibleEnabled: Boolean = false,
+    // Map Cycle Helper - see com.frost.dungeon.MapCycle and BloodRushAlert. Alerts of a short blood
+    // rush, of the kinds toggled, and can tell the party what it is. Map Cycle queues the same floor
+    // again every 30 seconds until one turns up. Auto Party invites the last full party saved
+    // (autoPartyNames), or the autoPartyCommand typed in instead, on autoPartyKey (a GLFW keysym,
+    // -1 for none), then warps them in once they've all joined.
+    var mapCycleHelperEnabled: Boolean = false,
+    var mapCycleEnabled: Boolean = false,
+    var mapCycleTwoRoom: Boolean = true,
+    var mapCyclePossibleTwoRoom: Boolean = true,
+    var mapCycleThreeRoom: Boolean = true,
+    var mapCyclePossibleThreeRoom: Boolean = true,
+    var announceBloodRushEnabled: Boolean = false,
+    var autoPartyEnabled: Boolean = false,
+    var autoPartyKey: Int = -1,
+    var autoPartyCommand: String = "",
+    var autoPartyNames: MutableList<String> = mutableListOf(),
+    // Party Finder Warn - see com.frost.party.PartyFinderWarn. Warns the party about someone joining
+    // through Party Finder without maxed Murkbat, Prince or Folf shards, with Thorns or Reflection on
+    // their armor, or on the shitter list.
+    var partyFinderWarnEnabled: Boolean = false,
+    var pfWarnMurkbat: Boolean = true,
+    var pfWarnPrince: Boolean = true,
+    var pfWarnFolf: Boolean = true,
+    var pfWarnArmor: Boolean = true,
+    var pfWarnShitter: Boolean = true,
     // Presses the drop key shortly after entering the M5 boss - see com.frost.dungeon.M5AutoUlt.
     var m5AutoUltEnabled: Boolean = false,
     // Faces the way a spirit leap's target is facing - see com.frost.dungeon.LeapFix.
@@ -173,6 +197,9 @@ data class ModConfigData(
     var fairyDoorEspEnabled: Boolean = false,
     // Marks the starred mobs in the player's current room on Funny Map.
     var starMobsEnabled: Boolean = false,
+    // Uses the room, door and secret data NoammAddons' websocket shares, when it's installed -
+    // see com.frost.dungeon.NoammBridge.
+    var noammDataEnabled: Boolean = true,
     // On: Funny Map only identifies rooms that have been opened. Off: it shows every room.
     // funnyMapModeKey is the raw GLFW keysym that switches between them (see CustomKeybind), -1
     // meaning "not bound".
@@ -209,6 +236,12 @@ data class ModConfigData(
     var keySoundPitch: Int = DEFAULT_SOUND_PERCENT,
     // Mimic - see com.frost.dungeon.Mimic. Tells the party when this player kills the Mimic, a
     // prince or a bat, each message on its own toggle.
+    // Puzzle Done Messages - see com.frost.dungeon.PuzzleDone. Tells the party when you finish each
+    // toggled puzzle.
+    var puzzleDoneEnabled: Boolean = false,
+    var puzzleDoneBlaze: Boolean = true,
+    var puzzleDoneTicTacToe: Boolean = true,
+    var puzzleDoneCreeperBeams: Boolean = true,
     var mimicEnabled: Boolean = false,
     var mimicMessageEnabled: Boolean = true,
     var princeMessageEnabled: Boolean = true,
@@ -222,10 +255,11 @@ data class ModConfigData(
     var autoUpdateReleases: Boolean = true,
     var autoUpdateBetas: Boolean = false,
     // Blood Timer - see com.frost.dungeon.BloodTimer. The time since the blood door opened, where
-    // it's shown and how, then the Return to Blood warning and the 20s alert, and their sound.
+    // it's shown and how, then the Return to Blood warning and the Kill Alert, and their sound. The timer
+    // goes by a stopwatch ("Tick Time") unless bloodTimerServerTicks is on ("Real Time": the server's ticks).
     var bloodTimerEnabled: Boolean = false,
     var bloodTimerMageOnly: Boolean = false,
-    var bloodTimerRealTime: Boolean = false,
+    var bloodTimerServerTicks: Boolean = false,
     var bloodTimerX: Float = DEFAULT_BLOOD_TIMER_X,
     var bloodTimerY: Float = DEFAULT_BLOOD_TIMER_Y,
     var bloodTimerSize: Int = DEFAULT_BLOOD_TIMER_SIZE,
@@ -234,6 +268,7 @@ data class ModConfigData(
     var bloodWarningMessage: String = DEFAULT_BLOOD_WARNING_MESSAGE,
     var bloodWarningColor: Int = DEFAULT_BLOOD_WARNING_COLOR,
     var bloodDoneAlertEnabled: Boolean = true,
+    var bloodKillSeconds: Int = DEFAULT_BLOOD_KILL_SECONDS,
     var bloodDoneMessage: String = DEFAULT_BLOOD_DONE_MESSAGE,
     var bloodDoneColor: Int = DEFAULT_BLOOD_DONE_COLOR,
     var bloodAlertX: Float = DEFAULT_KEY_NOTIFICATION_X,
@@ -326,17 +361,23 @@ const val DEFAULT_BLOOD_TIMER_COLOR = 0xFFFF5555.toInt()
 const val DEFAULT_BLOOD_WARNING_SECONDS = 3
 const val MIN_BLOOD_WARNING_SECONDS = 1
 const val MAX_BLOOD_WARNING_SECONDS = 5
+const val DEFAULT_BLOOD_KILL_SECONDS = 20
+const val MIN_BLOOD_KILL_SECONDS = 10
+const val MAX_BLOOD_KILL_SECONDS = 30
 const val DEFAULT_BLOOD_WARNING_MESSAGE = "Return to Blood!"
 const val DEFAULT_BLOOD_WARNING_COLOR = 0xFFFFAA00.toInt()
 const val DEFAULT_BLOOD_DONE_MESSAGE = "Kill Mobs!"
 
-// The 20s alert's first default, saved into configs before it changed; read as the new one.
+// The Kill Alert's first default, saved into configs before it changed; read as the new one.
 private const val OLD_BLOOD_DONE_MESSAGE = "20s Since Blood!"
 const val DEFAULT_BLOOD_DONE_COLOR = 0xFFFF5555.toInt()
 const val BLOOD_MESSAGE_MAX_LENGTH = 40
 const val DEFAULT_AUTO_CROESUS_DELAY = 400
 const val MIN_AUTO_CROESUS_DELAY = 150
 const val MAX_AUTO_CROESUS_DELAY = 1000
+const val DEFAULT_AUTO_CROESUS_RANDOM_DELAY = 100
+const val MIN_AUTO_CROESUS_RANDOM_DELAY = 1
+const val MAX_AUTO_CROESUS_RANDOM_DELAY = 500
 const val DEFAULT_AUTO_CROESUS_KEY_EXTRA = 100
 const val MAX_AUTO_CROESUS_KEY_EXTRA = 1000
 const val DEFAULT_KEY_SOUND = "minecraft:block.note_block.pling"
@@ -494,6 +535,9 @@ object ModConfig {
         save(config)
     }
 
+    fun isNoammDataEnabled(): Boolean = get().noammDataEnabled
+    fun setNoammDataEnabled(enabled: Boolean) = update { it.noammDataEnabled = enabled }
+
     fun isStarMobsEnabled(): Boolean = get().starMobsEnabled
     fun setStarMobsEnabled(enabled: Boolean) {
         val config = get()
@@ -509,26 +553,41 @@ object ModConfig {
         save(config)
     }
 
-    fun isBloodRushAlertEnabled(): Boolean = get().bloodRushAlertEnabled
-    fun setBloodRushAlertEnabled(enabled: Boolean) {
-        val config = get()
-        config.bloodRushAlertEnabled = enabled
-        save(config)
-    }
+    fun isMapCycleHelperEnabled(): Boolean = get().mapCycleHelperEnabled
+    fun setMapCycleHelperEnabled(enabled: Boolean) = update { it.mapCycleHelperEnabled = enabled }
+    fun isMapCycleEnabled(): Boolean = get().mapCycleEnabled
+    fun setMapCycleEnabled(enabled: Boolean) = update { it.mapCycleEnabled = enabled }
+    fun isMapCycleTwoRoom(): Boolean = get().mapCycleTwoRoom
+    fun setMapCycleTwoRoom(enabled: Boolean) = update { it.mapCycleTwoRoom = enabled }
+    fun isMapCyclePossibleTwoRoom(): Boolean = get().mapCyclePossibleTwoRoom
+    fun setMapCyclePossibleTwoRoom(enabled: Boolean) = update { it.mapCyclePossibleTwoRoom = enabled }
+    fun isMapCycleThreeRoom(): Boolean = get().mapCycleThreeRoom
+    fun setMapCycleThreeRoom(enabled: Boolean) = update { it.mapCycleThreeRoom = enabled }
+    fun isMapCyclePossibleThreeRoom(): Boolean = get().mapCyclePossibleThreeRoom
+    fun setMapCyclePossibleThreeRoom(enabled: Boolean) = update { it.mapCyclePossibleThreeRoom = enabled }
+    fun isAnnounceBloodRushEnabled(): Boolean = get().announceBloodRushEnabled
+    fun setAnnounceBloodRushEnabled(enabled: Boolean) = update { it.announceBloodRushEnabled = enabled }
+    fun isAutoPartyEnabled(): Boolean = get().autoPartyEnabled
+    fun setAutoPartyEnabled(enabled: Boolean) = update { it.autoPartyEnabled = enabled }
+    fun getAutoPartyKey(): Int = get().autoPartyKey
+    fun setAutoPartyKey(keyCode: Int) = update { it.autoPartyKey = keyCode }
+    fun getAutoPartyCommand(): String = get().autoPartyCommand.orEmpty()
+    fun setAutoPartyCommand(command: String) = update { it.autoPartyCommand = command }
+    fun getAutoPartyNames(): List<String> = get().autoPartyNames.orEmpty().toList()
+    fun setAutoPartyNames(names: List<String>) = update { it.autoPartyNames = names.toMutableList() }
 
-    fun isAlertThreeRoomEnabled(): Boolean = get().alertThreeRoomEnabled
-    fun setAlertThreeRoomEnabled(enabled: Boolean) {
-        val config = get()
-        config.alertThreeRoomEnabled = enabled
-        save(config)
-    }
-
-    fun isAlertOnPossibleEnabled(): Boolean = get().alertOnPossibleEnabled
-    fun setAlertOnPossibleEnabled(enabled: Boolean) {
-        val config = get()
-        config.alertOnPossibleEnabled = enabled
-        save(config)
-    }
+    fun isPartyFinderWarnEnabled(): Boolean = get().partyFinderWarnEnabled
+    fun setPartyFinderWarnEnabled(enabled: Boolean) = update { it.partyFinderWarnEnabled = enabled }
+    fun isPfWarnMurkbat(): Boolean = get().pfWarnMurkbat
+    fun setPfWarnMurkbat(enabled: Boolean) = update { it.pfWarnMurkbat = enabled }
+    fun isPfWarnPrince(): Boolean = get().pfWarnPrince
+    fun setPfWarnPrince(enabled: Boolean) = update { it.pfWarnPrince = enabled }
+    fun isPfWarnFolf(): Boolean = get().pfWarnFolf
+    fun setPfWarnFolf(enabled: Boolean) = update { it.pfWarnFolf = enabled }
+    fun isPfWarnArmor(): Boolean = get().pfWarnArmor
+    fun setPfWarnArmor(enabled: Boolean) = update { it.pfWarnArmor = enabled }
+    fun isPfWarnShitter(): Boolean = get().pfWarnShitter
+    fun setPfWarnShitter(enabled: Boolean) = update { it.pfWarnShitter = enabled }
 
     fun isM5AutoUltEnabled(): Boolean = get().m5AutoUltEnabled
     fun setM5AutoUltEnabled(enabled: Boolean) {
@@ -665,14 +724,23 @@ object ModConfig {
     fun isBatMessageEnabled(): Boolean = get().batMessageEnabled
     fun setBatMessageEnabled(enabled: Boolean) = update { it.batMessageEnabled = enabled }
 
+    fun isPuzzleDoneEnabled(): Boolean = get().puzzleDoneEnabled
+    fun setPuzzleDoneEnabled(enabled: Boolean) = update { it.puzzleDoneEnabled = enabled }
+    fun isPuzzleDoneBlaze(): Boolean = get().puzzleDoneBlaze
+    fun setPuzzleDoneBlaze(enabled: Boolean) = update { it.puzzleDoneBlaze = enabled }
+    fun isPuzzleDoneTicTacToe(): Boolean = get().puzzleDoneTicTacToe
+    fun setPuzzleDoneTicTacToe(enabled: Boolean) = update { it.puzzleDoneTicTacToe = enabled }
+    fun isPuzzleDoneCreeperBeams(): Boolean = get().puzzleDoneCreeperBeams
+    fun setPuzzleDoneCreeperBeams(enabled: Boolean) = update { it.puzzleDoneCreeperBeams = enabled }
+
     fun isBloodTimerEnabled(): Boolean = get().bloodTimerEnabled
     fun setBloodTimerEnabled(enabled: Boolean) = update { it.bloodTimerEnabled = enabled }
 
     fun isBloodTimerMageOnly(): Boolean = get().bloodTimerMageOnly
     fun setBloodTimerMageOnly(enabled: Boolean) = update { it.bloodTimerMageOnly = enabled }
 
-    fun isBloodTimerRealTime(): Boolean = get().bloodTimerRealTime
-    fun setBloodTimerRealTime(realTime: Boolean) = update { it.bloodTimerRealTime = realTime }
+    fun isBloodTimerServerTicks(): Boolean = get().bloodTimerServerTicks
+    fun setBloodTimerServerTicks(serverTicks: Boolean) = update { it.bloodTimerServerTicks = serverTicks }
 
     fun getBloodTimerX(): Float = get().bloodTimerX.coerceIn(0f, 1f)
     fun getBloodTimerY(): Float = get().bloodTimerY.coerceIn(0f, 1f)
@@ -704,6 +772,8 @@ object ModConfig {
 
     fun isBloodDoneAlertEnabled(): Boolean = get().bloodDoneAlertEnabled
     fun setBloodDoneAlertEnabled(enabled: Boolean) = update { it.bloodDoneAlertEnabled = enabled }
+    fun getBloodKillSeconds(): Int = get().bloodKillSeconds.coerceIn(MIN_BLOOD_KILL_SECONDS, MAX_BLOOD_KILL_SECONDS)
+    fun setBloodKillSeconds(seconds: Int) = update { it.bloodKillSeconds = seconds }
 
     fun getBloodDoneMessage(): String = get().bloodDoneMessage.takeUnless { it.isBlank() || it == OLD_BLOOD_DONE_MESSAGE } ?: DEFAULT_BLOOD_DONE_MESSAGE
     fun setBloodDoneMessage(message: String) = update { it.bloodDoneMessage = message.trim() }
@@ -926,6 +996,12 @@ object ModConfig {
 
     fun getAutoCroesusDelay(): Int = get().autoCroesusDelay.coerceIn(MIN_AUTO_CROESUS_DELAY, MAX_AUTO_CROESUS_DELAY)
     fun setAutoCroesusDelay(millis: Int) = update { it.autoCroesusDelay = millis }
+
+    fun isAutoCroesusRandomDelayEnabled(): Boolean = get().autoCroesusRandomDelay
+    fun setAutoCroesusRandomDelayEnabled(enabled: Boolean) = update { it.autoCroesusRandomDelay = enabled }
+
+    fun getAutoCroesusRandomDelayMax(): Int = get().autoCroesusRandomDelayMax.coerceIn(MIN_AUTO_CROESUS_RANDOM_DELAY, MAX_AUTO_CROESUS_RANDOM_DELAY)
+    fun setAutoCroesusRandomDelayMax(millis: Int) = update { it.autoCroesusRandomDelayMax = millis }
 
     fun isAutoCroesusUseKeyEnabled(): Boolean = get().autoCroesusUseKey
     fun setAutoCroesusUseKeyEnabled(enabled: Boolean) = update { it.autoCroesusUseKey = enabled }

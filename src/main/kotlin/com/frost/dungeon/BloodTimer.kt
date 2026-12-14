@@ -14,12 +14,12 @@ import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.resources.Identifier
 
 /**
- * Blood Timer: from the moment the blood door opens, shows on screen how long it's been, in
- * server ticks or real time. The Return to Blood warning comes a few seconds (by ticks) before
- * 20 have passed, and the 20s alert when they have; then the timer goes away.
- *
- * Ticks are counted from the ping packet Hypixel sends every server tick (see
- * ClientCommonPacketListenerMixin).
+ * Blood Timer: from the moment the blood door opens, shows on screen how long it's been. "Tick
+ * Time" (the default) is a plain stopwatch; "Real Time" counts the server's ticks instead, from
+ * the ping packet Hypixel sends every server tick (see ClientCommonPacketListenerMixin). The
+ * Return to Blood warning comes a few seconds before the Kill Alert's time and the Kill Alert at
+ * it, both by the same clock the timer shows, so each fires as the timer reaches it; then the
+ * timer goes away.
  */
 object BloodTimer {
     private val HUD_ID = Identifier.fromNamespaceAndPath(Frost.MOD_ID, "blood_timer")
@@ -77,15 +77,19 @@ object BloodTimer {
 
     private fun tickSeconds(): Double = BloodTimerRules.tickSeconds(ticks, realSeconds())
 
-    /** Fires each alert once its time comes, and ends the timer at 20 seconds. */
+    /** The time since blood opened by the chosen clock: what the timer shows and the alerts go by. */
+    private fun seconds(): Double = if (ModConfig.isBloodTimerServerTicks()) tickSeconds() else realSeconds()
+
+    /** Fires each alert once its time comes, and ends the timer at the Kill Alert's time. */
     private fun check() {
-        val seconds = tickSeconds()
-        if (!warned && BloodTimerRules.warningDue(seconds, ModConfig.getBloodWarningSeconds())) {
+        val seconds = seconds()
+        val killSeconds = ModConfig.getBloodKillSeconds()
+        if (!warned && BloodTimerRules.warningDue(seconds, ModConfig.getBloodWarningSeconds(), killSeconds)) {
             warned = true
             showWarning()
             if (ModConfig.isBloodAlertSoundEnabled()) playSound()
         }
-        if (BloodTimerRules.isOver(seconds)) {
+        if (BloodTimerRules.isOver(seconds, killSeconds)) {
             openedAt = 0L
             if (ModConfig.isBloodDoneAlertEnabled()) {
                 showDone()
@@ -99,10 +103,10 @@ object BloodTimer {
         val client = Minecraft.getInstance()
         // The move screen draws its own copy where it's being dragged.
         if (client.gui.screen() is TextMoveScreen) return
-        val seconds = if (ModConfig.isBloodTimerRealTime()) realSeconds() else tickSeconds()
         TextAlerts.drawText(
             context,
-            BloodTimerRules.timerText(seconds),
+            // Held at the Kill Alert's time for the moment between reaching it and the next check.
+            BloodTimerRules.timerText(seconds().coerceAtMost(ModConfig.getBloodKillSeconds().toDouble())),
             ModConfig.getBloodTimerColor(),
             ModConfig.getBloodTimerX() * client.window.guiScaledWidth,
             ModConfig.getBloodTimerY() * client.window.guiScaledHeight,

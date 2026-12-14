@@ -85,18 +85,18 @@ object DungeonMapReader {
     }
 
     /**
-     * The entrance's sides with no door, as the map shows them. The entrance is open from the
-     * start, so Hypixel draws every room through its doors, gray until entered; a neighboring
-     * tile still blank on the map has no door to it. The world scan can't always tell, since some
-     * entrances are built out to their edges.
+     * The sides of opened rooms with no door, as the map shows them. Hypixel draws every room an
+     * opened one has a door to - gray until it's entered - so a neighboring tile still blank on
+     * the map has no door to it. The world scan can't always tell, since some rooms are built out
+     * to their edges, which reads like a door's blocks. Gray rooms say nothing: their own
+     * neighbors aren't drawn until they're entered.
      */
-    fun entranceWalls(colors: ByteArray, layout: PixelLayout): Set<MapGap> {
-        val entrance = roomTypes(colors, layout).entries.firstOrNull { it.value == RoomType.ENTRANCE }?.key ?: return emptySet()
-        return FunnyMapLayout.gapsAround(entrance).filterTo(HashSet()) { gap ->
-            val neighbor = if (gap.tile == entrance) gap.other else gap.tile
-            isBlank(colors, layout, neighbor)
+    fun walls(colors: ByteArray, layout: PixelLayout): Set<MapGap> =
+        roomTypes(colors, layout).keys.flatMapTo(HashSet()) { tile ->
+            FunnyMapLayout.gapsAround(tile).filter { gap ->
+                isBlank(colors, layout, if (gap.tile == tile) gap.other else gap.tile)
+            }
         }
-    }
 
     /** Whether [tile]'s whole cell is empty on the map, or off its edge. */
     private fun isBlank(colors: ByteArray, layout: PixelLayout, tile: GridPos): Boolean {

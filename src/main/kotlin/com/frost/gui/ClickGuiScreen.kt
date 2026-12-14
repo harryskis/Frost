@@ -3,14 +3,18 @@ package com.frost.gui
 import com.frost.config.DEFAULT_BLOOD_KEY_COLOR
 import com.frost.config.DEFAULT_FILL_COMPLETED_COLOR
 import com.frost.config.MAX_AUTO_CROESUS_DELAY
+import com.frost.config.MAX_AUTO_CROESUS_RANDOM_DELAY
 import com.frost.config.MAX_AUTO_CROESUS_KEY_EXTRA
 import com.frost.config.MIN_AUTO_CROESUS_DELAY
+import com.frost.config.MIN_AUTO_CROESUS_RANDOM_DELAY
 import com.frost.config.BLOOD_MESSAGE_MAX_LENGTH
 import com.frost.config.DEFAULT_BLOOD_DONE_COLOR
 import com.frost.config.DEFAULT_BLOOD_TIMER_COLOR
 import com.frost.config.DEFAULT_BLOOD_WARNING_COLOR
 import com.frost.config.DEFAULT_INSTACLEAR_COLOR
+import com.frost.config.MAX_BLOOD_KILL_SECONDS
 import com.frost.config.MAX_BLOOD_WARNING_SECONDS
+import com.frost.config.MIN_BLOOD_KILL_SECONDS
 import com.frost.config.MIN_BLOOD_WARNING_SECONDS
 import com.frost.config.DEFAULT_WITHER_KEY_COLOR
 import com.frost.config.MAX_KEY_NOTIFICATION_SECONDS
@@ -42,6 +46,7 @@ import com.frost.dungeon.MapStyle
 import com.frost.gui.map.NaRoomText
 import com.frost.shitters.M5Shitters
 import com.frost.update.AutoUpdater
+import com.frost.dungeon.MapCycle
 import com.mojang.blaze3d.platform.InputConstants
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
@@ -276,7 +281,7 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
     private fun buildPanels(): List<GuiPanel> = listOf(
         GuiPanel(
             "Dungeons",
-            listOf(contributionsFeature(), aimAssistFeature(), dungeonMapFeature(), funnyMapFeature(), glassDoorsFeature(), starMobEspFeature(), fairyDoorEspFeature(), m5AutoUltFeature(), mimicFeature(), keyPickupFeature(), instaclearFeature(), bloodTimerFeature(), m5ShittersFeature(), leapFixFeature(), croesusFeature(), lagTimeFeature()),
+            listOf(contributionsFeature(), aimAssistFeature(), dungeonMapFeature(), funnyMapFeature(), mapCycleHelperFeature(), glassDoorsFeature(), starMobEspFeature(), fairyDoorEspFeature(), m5AutoUltFeature(), mimicFeature(), puzzleDoneFeature(), keyPickupFeature(), instaclearFeature(), bloodTimerFeature(), m5ShittersFeature(), partyFinderWarnFeature(), leapFixFeature(), croesusFeature(), lagTimeFeature()),
         ),
         GuiPanel(
             "QoL",
@@ -470,6 +475,12 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
                     ModConfig::setTotalSecretsEnabled,
                 ),
                 ToggleSetting(
+                    "Use NA Websocket",
+                    "With NoammAddons installed, adds what its websocket shares to the map: rooms and doors other players have seen, and each room's secrets found. Frost only listens on NoammAddons' own connection, and never signs in to it itself.",
+                    ModConfig::isNoammDataEnabled,
+                    ModConfig::setNoammDataEnabled,
+                ),
+                ToggleSetting(
                     "Limit Room Names",
                     "On: long names shrink to fit their rooms. Off: every name is the same size and can spill out. Frost style only - the others keep their own mod's text.",
                     ModConfig::isLimitRoomNamesEnabled,
@@ -536,24 +547,6 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
                 "Marks where the starred mobs in your current room are on the map.",
                 ModConfig::isStarMobsEnabled,
                 ModConfig::setStarMobsEnabled,
-            ),
-            ToggleSetting(
-                "Blood Rush Alert",
-                "Big red text when the blood rush only goes through 2 rooms, not counting entrance, fairy and blood.",
-                ModConfig::isBloodRushAlertEnabled,
-                ModConfig::setBloodRushAlertEnabled,
-            ),
-            ToggleSetting(
-                "Alert 3 Room",
-                "Blood Rush Alert also warns of 3 rooms, in yellow.",
-                ModConfig::isAlertThreeRoomEnabled,
-                ModConfig::setAlertThreeRoomEnabled,
-            ),
-            ToggleSetting(
-                "Alert on Possible",
-                "Blood Rush Alert also warns when the part of the dungeon that hasn't loaded could make it that short. These end in a question mark.",
-                ModConfig::isAlertOnPossibleEnabled,
-                ModConfig::setAlertOnPossibleEnabled,
             ),
         ),
     )
@@ -707,6 +700,18 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
                 ModConfig::setPrinceMessageEnabled,
             ),
             ToggleSetting("Bat Message", "Sends \"Bat Killed!\" each time you kill a bat.", ModConfig::isBatMessageEnabled, ModConfig::setBatMessageEnabled),
+        ),
+    )
+
+    private fun puzzleDoneFeature() = GuiFeature(
+        "Puzzle Done Messages",
+        "Tells your party the moment you finish a puzzle: the last blaze dying, the Creeper Beams creeper starting to ignite, or your last Tic Tac Toe move once the bot can only tie. Only sent by whoever solved it, once a run, and not if someone in your party already said it.",
+        ModConfig::isPuzzleDoneEnabled,
+        ModConfig::setPuzzleDoneEnabled,
+        listOf(
+            ToggleSetting("Blaze", "Sends \"Blaze Done!\" when you finish the Blaze puzzle.", ModConfig::isPuzzleDoneBlaze, ModConfig::setPuzzleDoneBlaze),
+            ToggleSetting("Tic Tac Toe", "Sends \"Tic Tac Toe Done!\" on your last move, once the bot can only tie - a few seconds before Hypixel calls it solved.", ModConfig::isPuzzleDoneTicTacToe, ModConfig::setPuzzleDoneTicTacToe),
+            ToggleSetting("Creeper Beams", "Sends \"Creeper Beams Done!\" when you finish Creeper Beams.", ModConfig::isPuzzleDoneCreeperBeams, ModConfig::setPuzzleDoneCreeperBeams),
         ),
     )
 
@@ -875,7 +880,7 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
 
     private fun bloodTimerFeature() = GuiFeature(
         "Blood Timer",
-        "Shows on screen how long it's been since the blood door opened, warns you to get back to blood before 20 seconds have passed, and can alert you when they have. The timer goes away at 20 seconds.",
+        "Shows on screen how long it's been since the blood door opened, warns you to get back to blood a few seconds before the Kill Alert's time, and can alert you when it comes. The timer goes away at that time.",
         ModConfig::isBloodTimerEnabled,
         ModConfig::setBloodTimerEnabled,
         listOf(
@@ -887,10 +892,10 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
             ),
             ChoiceSetting(
                 "Time",
-                "Tick Time counts the server's ticks, 20 a second, so it slows down with lag the way blood does. Real Time is your own clock. The warning and the 20s alert always go by ticks.",
+                "Tick Time is a stopwatch from the moment blood opens. Real Time counts the server's ticks, 20 a second, so it slows down with lag. The warning and the Kill Alert go by the same clock as the timer.",
                 listOf("Tick Time", "Real Time"),
-                { if (ModConfig.isBloodTimerRealTime()) 1 else 0 },
-                { ModConfig.setBloodTimerRealTime(it == 1) },
+                { if (ModConfig.isBloodTimerServerTicks()) 1 else 0 },
+                { ModConfig.setBloodTimerServerTicks(it == 1) },
             ),
             ActionSetting("Move Timer", "Drag the timer to move it. Hold it and scroll to resize.") {
                 open(
@@ -919,7 +924,7 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
             ColorSetting("Timer Color", "The timer's color.", DEFAULT_BLOOD_TIMER_COLOR, ModConfig::getBloodTimerColor, ModConfig::setBloodTimerColor),
             SliderSetting(
                 "Return to Blood Warning",
-                "How long before 20 seconds (in ticks) have passed to warn you to get back to blood.",
+                "How long before the Kill Alert's time to warn you to get back to blood.",
                 MIN_BLOOD_WARNING_SECONDS,
                 MAX_BLOOD_WARNING_SECONDS,
                 "s",
@@ -927,14 +932,23 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
                 ModConfig::setBloodWarningSeconds,
             ),
             ToggleSetting(
-                "20s Alert",
-                "Also alerts you once 20 seconds (in ticks) have passed.",
+                "Kill Alert",
+                "Alerts you to kill the blood mobs once the time below has passed.",
                 ModConfig::isBloodDoneAlertEnabled,
                 ModConfig::setBloodDoneAlertEnabled,
             ),
+            SliderSetting(
+                "Kill Alert Time",
+                "How long after blood opens the Kill Alert comes, and the timer ends.",
+                MIN_BLOOD_KILL_SECONDS,
+                MAX_BLOOD_KILL_SECONDS,
+                "s",
+                ModConfig::getBloodKillSeconds,
+                ModConfig::setBloodKillSeconds,
+            ),
             DropdownSetting(
                 "Alert Settings",
-                "What the warning and the 20s alert say, their colors, where they show and their sound.",
+                "What the warning and the Kill Alert say, their colors, where they show and their sound.",
                 listOf(
                     TextSetting(
                         "Warning Message",
@@ -945,13 +959,13 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
                     ),
                     ColorSetting("Warning Color", "The warning's color.", DEFAULT_BLOOD_WARNING_COLOR, ModConfig::getBloodWarningColor, ModConfig::setBloodWarningColor),
                     TextSetting(
-                        "20s Message",
-                        "What the 20s alert says. Clear it to go back to \"Kill Mobs!\".",
+                        "Kill Message",
+                        "What the Kill Alert says. Clear it to go back to \"Kill Mobs!\".",
                         BLOOD_MESSAGE_MAX_LENGTH,
                         ModConfig::getBloodDoneMessage,
                         ModConfig::setBloodDoneMessage,
                     ),
-                    ColorSetting("20s Color", "The 20s alert's color.", DEFAULT_BLOOD_DONE_COLOR, ModConfig::getBloodDoneColor, ModConfig::setBloodDoneColor),
+                    ColorSetting("Kill Color", "The Kill Alert's color.", DEFAULT_BLOOD_DONE_COLOR, ModConfig::getBloodDoneColor, ModConfig::setBloodDoneColor),
                     ActionSetting("Move Alerts", "Drag the alerts to move them. Hold them and scroll to resize.") {
                         open(
                             TextMoveScreen(
@@ -986,7 +1000,7 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
                         ModConfig::setBloodAlertSeconds,
                     ),
                     ActionSetting("Test Warning", "Shows the warning as it's set up now.") { BloodTimer.showWarning() },
-                    ActionSetting("Test 20s Alert", "Shows the 20s alert as it's set up now.") { BloodTimer.showDone() },
+                    ActionSetting("Test Kill Alert", "Shows the Kill Alert as it's set up now.") { BloodTimer.showDone() },
                     ToggleSetting(
                         "Alert Sound",
                         "Plays a sound with each alert.",
@@ -1033,6 +1047,45 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
                 M5Shitters.onUrlEdited()
             },
             ActionSetting("Reload List", "Fetches the list again now. It also updates on its own every 15 minutes.") { M5Shitters.reload() },
+        ),
+    )
+
+    private fun partyFinderWarnFeature() = GuiFeature(
+        "Party Finder Warn",
+        "When someone joins through Party Finder, checks their profile and warns the party in party chat about anything toggled below, all in one line: \"[Frost] Warning <name> for: Missing 32 Prince shards\". The shard and armor checks need a Hypixel API key.",
+        ModConfig::isPartyFinderWarnEnabled,
+        ModConfig::setPartyFinderWarnEnabled,
+        listOf(
+            ToggleSetting(
+                "Murkbat Shards",
+                "Warns when their Murkbat attribute isn't maxed, with how many shards they're missing.",
+                ModConfig::isPfWarnMurkbat,
+                ModConfig::setPfWarnMurkbat,
+            ),
+            ToggleSetting(
+                "Prince Shards",
+                "Warns when their Prince attribute isn't maxed, with how many shards they're missing.",
+                ModConfig::isPfWarnPrince,
+                ModConfig::setPfWarnPrince,
+            ),
+            ToggleSetting(
+                "Folf Shards",
+                "Warns when their Folf attribute isn't maxed, with how many shards they're missing.",
+                ModConfig::isPfWarnFolf,
+                ModConfig::setPfWarnFolf,
+            ),
+            ToggleSetting(
+                "Thorns / Reflection",
+                "Warns when any armor piece they're wearing has Thorns or Reflection on it. Needs their inventory API on.",
+                ModConfig::isPfWarnArmor,
+                ModConfig::setPfWarnArmor,
+            ),
+            ToggleSetting(
+                "Shitter List",
+                "Says in party chat when they're on the shitter list: \"Warning: <name> is on the shitter list for: <reason>\". Uses the M5 Shitters list, even with M5 Shitters off.",
+                ModConfig::isPfWarnShitter,
+                ModConfig::setPfWarnShitter,
+            ),
         ),
     )
 
@@ -1089,6 +1142,71 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
         ),
     )
 
+    private fun mapCycleHelperFeature() = GuiFeature(
+        "Map Cycle Helper",
+        "Helps find a dungeon with a short blood rush: alerts you to one, can queue the floor again until one turns up, and can tell your party the rooms. Reads the dungeon before it's been opened.",
+        ModConfig::isMapCycleHelperEnabled,
+        ModConfig::setMapCycleHelperEnabled,
+        listOf(
+            ToggleSetting(
+                "Map Cycle",
+                "Queues the same floor again as soon as 30 seconds have passed since you were last queued into one, until a blood rush below turns up. It keeps checking as more of the map loads, and never leaves a run that's started.",
+                ModConfig::isMapCycleEnabled,
+                ModConfig::setMapCycleEnabled,
+            ),
+            ToggleSetting(
+                "2 Room",
+                "Alerts \"2 ROOMS\" and stops Map Cycle when the blood rush only goes through 2 rooms, not counting entrance, fairy and blood.",
+                ModConfig::isMapCycleTwoRoom,
+                ModConfig::setMapCycleTwoRoom,
+            ),
+            ToggleSetting(
+                "Possible 2 Room",
+                "Alerts \"2 ROOMS?\" and stops Map Cycle when the part of the dungeon that hasn't loaded could still make it 2 rooms.",
+                ModConfig::isMapCyclePossibleTwoRoom,
+                ModConfig::setMapCyclePossibleTwoRoom,
+            ),
+            ToggleSetting(
+                "3 Room",
+                "Alerts \"3 ROOMS\" and stops Map Cycle for a 3-room blood rush, or a shorter one.",
+                ModConfig::isMapCycleThreeRoom,
+                ModConfig::setMapCycleThreeRoom,
+            ),
+            ToggleSetting(
+                "Possible 3 Room",
+                "Alerts \"3 ROOMS?\" and stops Map Cycle when the part that hasn't loaded could still make it 3 rooms or fewer.",
+                ModConfig::isMapCyclePossibleThreeRoom,
+                ModConfig::setMapCyclePossibleThreeRoom,
+            ),
+            ToggleSetting(
+                "Announce Blood Rush",
+                "Tells your party the blood rush's rooms, like \"Blood Rush: Hallway / Cathedral (2)\", or \"Blood Rush: Red Blue / Pit / ? (Possible 3 room)\" while part of it hasn't loaded.",
+                ModConfig::isAnnounceBloodRushEnabled,
+                ModConfig::setAnnounceBloodRushEnabled,
+            ),
+            ToggleSetting(
+                "Auto Party",
+                "Saves your last full party from a dungeon. The Party Key invites them all, then warps the party in 2 seconds after everyone has joined.",
+                ModConfig::isAutoPartyEnabled,
+                ModConfig::setAutoPartyEnabled,
+            ),
+            KeybindSetting(
+                "Party Key",
+                "The key that sends the party invite. Click to set it, Esc to unbind.",
+                ModConfig::getAutoPartyKey,
+                ModConfig::setAutoPartyKey,
+            ),
+            TextSetting(
+                "Party Command",
+                "Sent instead of the saved party, like /p [user1] [user2] ... [user5]. Leave it blank to use the saved party.",
+                AUTO_PARTY_COMMAND_MAX_LENGTH,
+                ModConfig::getAutoPartyCommand,
+                { ModConfig.setAutoPartyCommand(it.trim()) },
+            ),
+            ActionSetting("Show Saved Party", "Says in chat who's in the saved party.") { MapCycle.showSavedParty() },
+        ),
+    )
+
     private fun lagTimeFeature() = GuiFeature(
         "Lag Time",
         "When a run ends, says in chat how much time the server lost to lag, from how far its tick clock fell behind real time, and how long the run really took: Hypixel's time for it, less the lag.",
@@ -1129,6 +1247,21 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
             "ms",
             ModConfig::getAutoCroesusDelay,
             ModConfig::setAutoCroesusDelay,
+        ),
+        ToggleSetting(
+            "Random Delay",
+            "Adds a random amount, up to the Random Delay Max, on top of the Click Delay - picked again for every click, so no two waits are the same.",
+            ModConfig::isAutoCroesusRandomDelayEnabled,
+            ModConfig::setAutoCroesusRandomDelayEnabled,
+        ),
+        SliderSetting(
+            "Random Delay Max",
+            "The most Random Delay adds to a click. At 400ms Click Delay and 200ms here, each click waits somewhere from 400 to 600ms.",
+            MIN_AUTO_CROESUS_RANDOM_DELAY,
+            MAX_AUTO_CROESUS_RANDOM_DELAY,
+            "ms",
+            ModConfig::getAutoCroesusRandomDelayMax,
+            ModConfig::setAutoCroesusRandomDelayMax,
         ),
         ToggleSetting(
             "Use Dungeon Chest Key",
@@ -1177,6 +1310,7 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
 
         private const val SPOTIFY_ID_MAX_LENGTH = 64
         private const val CHAT_CHANNEL_MAX_LENGTH = 16
+        private const val AUTO_PARTY_COMMAND_MAX_LENGTH = 100
         private const val SHITTERS_URL_MAX_LENGTH = 512
         private const val CHAT_REGEX_MAX_LENGTH = 256
         private const val INSTACLEAR_MESSAGE_MAX_LENGTH = 64

@@ -17,10 +17,14 @@ import com.frost.dungeon.BloodTimer
 import com.frost.dungeon.Instaclear
 import com.frost.dungeon.KeyPickup
 import com.frost.dungeon.LagTime
+import com.frost.dungeon.MapCycle
+import com.frost.dungeon.NoammBridge
+import com.frost.party.PartyFinderWarn
 import com.frost.update.AutoUpdater
 import com.frost.dungeon.LeapFix
 import com.frost.dungeon.M5AutoUlt
 import com.frost.dungeon.Mimic
+import com.frost.dungeon.PuzzleDone
 import com.frost.dungeon.RoomCreditTracker
 import com.frost.dungeon.RoomDatabase
 import com.frost.dungeon.RoomGrid
@@ -205,9 +209,12 @@ object Frost : ClientModInitializer {
         LeapFix.register()
         M5Shitters.register()
         Mimic.register()
+        PuzzleDone.register()
         LagTime.register()
         AutoUpdater.register()
         Instaclear.register()
+        MapCycle.register()
+        NoammBridge.register()
         BloodTimer.register()
         TextAlerts.register()
         ChatRegex.register()
@@ -508,10 +515,13 @@ object Frost : ClientModInitializer {
         if (ChatParser.isRunSummaryMessage(text) && FunnyMap.inCatacombs) Croesus.onRunComplete()
         if (ChatParser.isBloodDoorOpenedMessage(text) && FunnyMap.inCatacombs) FunnyMap.onBloodDoorOpened()
         Mimic.onChat(text)
+        PuzzleDone.onChat(text)
         LagTime.onChat(text)
         if (FunnyMap.inCatacombs && PrinceKill.isKill(text)) FunnyMap.onPrinceKilled()
         KeyPickup.onChat(text)
         Instaclear.onChat(text)
+        MapCycle.onChat(text)
+        PartyFinderWarn.onChat(text)
         BloodTimer.onChat(text)
         if (ChatParser.isDungeonStartMessage(text)) BloodRushAlert.onRunStarted()
         if (ChatParser.isDungeonStartMessage(text) && ModConfig.isDungeonContributionsEnabled()) {
@@ -754,6 +764,7 @@ object Frost : ClientModInitializer {
                 M5AutoUlt.onFloor(it)
                 Mimic.onFloor(it)
                 Instaclear.onFloor(it)
+                MapCycle.onFloor(it)
             }
             ScoreboardParser.parseSecretsFoundTeamTotal(line)?.let { session.teamSecretsFound = it }
             // Cleared% hits 100 once all rooms are done, which is well before the boss

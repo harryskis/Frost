@@ -574,6 +574,13 @@ object FunnyMapLayout {
     private fun roomsOn(path: BloodRushPath, rooms: Map<GridPos, RoomDatabase.RoomInfo>): Int =
         path.tiles.mapNotNull { rooms[it] }.distinct().count { it.type != "ENTRANCE" && it.type != "FAIRY" && it.type != "BLOOD" }
 
+    /** The names of the rooms [path] goes through, in order, counted as [bloodRushRoomCount] counts
+     * them: without entrance, fairy and blood. */
+    fun roomNamesOn(path: BloodRushPath, rooms: Map<GridPos, RoomDatabase.RoomInfo>): List<String> =
+        path.tiles.mapNotNull { rooms[it] }.distinct()
+            .filter { it.type != "ENTRANCE" && it.type != "FAIRY" && it.type != "BLOOD" }
+            .map { it.name }
+
     /**
      * The wither doors out of the fairy room, which is what shows the way on from it. When it
      * has several, the one the chain from the entrance comes in by is left out, since that's the
