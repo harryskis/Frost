@@ -24,7 +24,10 @@ import com.frost.update.AutoUpdater
 import com.frost.dungeon.LeapFix
 import com.frost.dungeon.M5AutoUlt
 import com.frost.dungeon.Mimic
+import com.frost.dungeon.AutoRefill
+import com.frost.qol.ChatPing
 import com.frost.dungeon.PuzzleDone
+import com.frost.dungeon.RoomPb
 import com.frost.dungeon.RoomCreditTracker
 import com.frost.dungeon.RoomDatabase
 import com.frost.dungeon.RoomGrid
@@ -48,11 +51,13 @@ import com.frost.spotify.SpotifyAuth
 import com.frost.summary.RunSummary
 import com.frost.util.TextUtils
 import com.mojang.brigadier.arguments.StringArgumentType
+import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
 import net.fabricmc.api.ClientModInitializer
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
+import net.minecraft.commands.SharedSuggestionProvider
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents
@@ -73,7 +78,9 @@ import net.minecraft.world.level.saveddata.maps.MapDecorationTypes
 import net.minecraft.world.level.saveddata.maps.MapItemSavedData
 import net.minecraft.world.scores.Scoreboard
 import net.minecraft.world.scores.DisplaySlot
+import net.minecraft.network.chat.ClickEvent
 import net.minecraft.network.chat.Component
+import net.minecraft.network.chat.HoverEvent
 import org.slf4j.LoggerFactory
 import java.util.concurrent.CompletableFuture
 
@@ -190,6 +197,7 @@ object Frost : ClientModInitializer {
         // "system/game" packets; listen on both so detection doesn't depend on which one.
         ClientReceiveMessageEvents.GAME.register { message, overlay ->
             if (overlay) FunnyMap.onActionBar(message.string)
+            if (overlay) RoomPb.onActionBar(message.string)
             onGameMessage(message)
         }
         ClientReceiveMessageEvents.CHAT.register { message, _, _, _, _ -> onGameMessage(message) }
@@ -210,6 +218,7 @@ object Frost : ClientModInitializer {
         M5Shitters.register()
         Mimic.register()
         PuzzleDone.register()
+        AutoRefill.register()
         LagTime.register()
         AutoUpdater.register()
         Instaclear.register()
@@ -261,94 +270,100 @@ object Frost : ClientModInitializer {
         }
     }
 
+    // Every command works as /frost or, for short, /ft.
+    private val COMMAND_NAMES = listOf("frost", "ft")
+
     private fun registerCommands() {
         ClientCommandRegistrationCallback.EVENT.register { dispatcher, _ ->
-            dispatcher.register(
-                ClientCommands.literal("frost")
+            for (name in COMMAND_NAMES) dispatcher.register(frostCommand(name))
+        }
+    }
+
+    private fun frostCommand(name: String): LiteralArgumentBuilder<FabricClientCommandSource> =
+        ClientCommands.literal(name)
+            .executes {
+                logger.info("/frost invoked - opening menu screen")
+                // Deferred to next tick: running a command from the chat input
+                // closes the chat screen (setScreen(null)) as part of that same
+                // send-message flow, which - if it happens AFTER this callback
+                // opens our screen - immediately clobbers it back to closed in
+                // the same tick. Scheduling it via execute() runs it after that
+                // chat-closing step instead of racing it.
+                val client = Minecraft.getInstance()
+                client.execute {
+                    try {
+                        client.gui.setScreen(ClickGuiScreen())
+                    } catch (e: Exception) {
+                        logger.error("Failed to open Frost menu screen", e)
+                    }
+                }
+                1
+            }
+            .then(
+                ClientCommands.literal("apikey")
+                    .then(
+                        ClientCommands.argument("key", StringArgumentType.word())
+                            .executes { ctx ->
+                                val key = StringArgumentType.getString(ctx, "key")
+                                ModConfig.setApiKey(key)
+                                ctx.source.sendFeedback(Component.literal("${TextUtils.FROST_TAG}§aHypixel API key saved."))
+                                1
+                            },
+                    ),
+            )
+            .then(
+                ClientCommands.literal("lastrun")
                     .executes {
-                        logger.info("/frost invoked - opening menu screen")
-                        // Deferred to next tick: running a command from the chat input
-                        // closes the chat screen (setScreen(null)) as part of that same
-                        // send-message flow, which - if it happens AFTER this callback
-                        // opens our screen - immediately clobbers it back to closed in
-                        // the same tick. Scheduling it via execute() runs it after that
-                        // chat-closing step instead of racing it.
+                        // Shows the room breakdown cached from the most recently
+                        // completed run (see computeAndCacheRoomBreakdown) - not a
+                        // live recalculation, so it reflects the same final secrets
+                        // counts as the announced weighted-score line. Named
+                        // "lastrun" (not "rooms") to avoid reading as a room-weights
+                        // shortcut alongside /frost roomweights.
+                        showLastRunBreakdown()
+                        1
+                    },
+            )
+            .then(
+                ClientCommands.literal("roomweights")
+                    .executes {
+                        // Same next-tick deferral as the bare /frost command above -
+                        // avoids the chat-close race from opening a screen inline.
                         val client = Minecraft.getInstance()
                         client.execute {
                             try {
-                                client.gui.setScreen(ClickGuiScreen())
+                                client.gui.setScreen(RoomWeightsScreen(null))
                             } catch (e: Exception) {
-                                logger.error("Failed to open Frost menu screen", e)
+                                logger.error("Failed to open Room Weights screen", e)
                             }
                         }
                         1
                     }
                     .then(
-                        ClientCommands.literal("apikey")
-                            .then(
-                                ClientCommands.argument("key", StringArgumentType.word())
-                                    .executes { ctx ->
-                                        val key = StringArgumentType.getString(ctx, "key")
-                                        ModConfig.setApiKey(key)
-                                        ctx.source.sendFeedback(Component.literal("${TextUtils.FROST_TAG}§aHypixel API key saved."))
-                                        1
-                                    },
-                            ),
-                    )
-                    .then(
-                        ClientCommands.literal("lastrun")
+                        ClientCommands.literal("reset")
                             .executes {
-                                // Shows the room breakdown cached from the most recently
-                                // completed run (see computeAndCacheRoomBreakdown) - not a
-                                // live recalculation, so it reflects the same final secrets
-                                // counts as the announced weighted-score line. Named
-                                // "lastrun" (not "rooms") to avoid reading as a room-weights
-                                // shortcut alongside /frost roomweights.
-                                showLastRunBreakdown()
+                                ModConfig.resetRoomWeightsToDefault()
+                                localMessage("§aRoom weights reset to their default values.")
                                 1
                             },
-                    )
-                    .then(
-                        ClientCommands.literal("roomweights")
-                            .executes {
-                                // Same next-tick deferral as the bare /frost command above -
-                                // avoids the chat-close race from opening a screen inline.
-                                val client = Minecraft.getInstance()
-                                client.execute {
-                                    try {
-                                        client.gui.setScreen(RoomWeightsScreen(null))
-                                    } catch (e: Exception) {
-                                        logger.error("Failed to open Room Weights screen", e)
-                                    }
-                                }
-                                1
-                            }
-                            .then(
-                                ClientCommands.literal("reset")
-                                    .executes {
-                                        ModConfig.resetRoomWeightsToDefault()
-                                        localMessage("§aRoom weights reset to their default values.")
-                                        1
-                                    },
-                            ),
-                    )
-                    .then(
-                        ClientCommands.literal("aim")
-                            .then(
-                                ClientCommands.literal("edit")
-                                    .executes {
-                                        // Same toggle as the Edit button on the Aim Assist
-                                        // screen - just reachable without opening the menu.
-                                        AimAssist.editMode = !AimAssist.editMode
-                                        localMessage(if (AimAssist.editMode) "§aAim Assist edit mode on." else "§7Aim Assist edit mode off.")
-                                        1
-                                    },
-                            ),
-                    )
-                    .then(registerSpotifyCommands())
-                    .then(M5Shitters.command()),
+                    ),
             )
-            dispatcher.register(
+            .then(
+                ClientCommands.literal("aim")
+                    .then(
+                        ClientCommands.literal("edit")
+                            .executes {
+                                // Same toggle as the Edit button on the Aim Assist
+                                // screen - just reachable without opening the menu.
+                                AimAssist.editMode = !AimAssist.editMode
+                                localMessage(if (AimAssist.editMode) "§aAim Assist edit mode on." else "§7Aim Assist edit mode off.")
+                                1
+                            },
+                    ),
+            )
+            .then(registerSpotifyCommands())
+            .then(M5Shitters.command())
+            .then(
                 ClientCommands.literal("pb")
                     .then(
                         ClientCommands.argument("username", StringArgumentType.word())
@@ -362,11 +377,24 @@ object Frost : ClientModInitializer {
                             ),
                     ),
             )
-        }
-    }
+            .then(
+                ClientCommands.literal("rpb")
+                    .executes {
+                        localMessage("§7Usage: /ft rpb <room>, like /ft rpb Catwalk. Press Tab for the room names.")
+                        1
+                    }
+                    .then(
+                        ClientCommands.argument("room", StringArgumentType.greedyString())
+                            .suggests { _, builder -> SharedSuggestionProvider.suggest(RoomPb.roomNames(), builder) }
+                            .executes { ctx ->
+                                localMessage(RoomPb.describe(StringArgumentType.getString(ctx, "room")))
+                                1
+                            },
+                    ),
+            )
 
     /**
-     * /pb <username> <floor> [comp] - looks up someone's Hypixel dungeon personal-best time
+     * /frost pb <username> <floor> [comp] - looks up someone's Hypixel dungeon personal-best time
      * for one floor (e.g. "f7" for Catacombs F7, "m5" for Master Mode M5 - see
      * [DungeonFloor]), defaulting to their S+ score pb; "comp" shows their fastest
      * completion at any score instead. Always local-only (see [localMessage]) - like
@@ -422,12 +450,47 @@ object Frost : ClientModInitializer {
         return true
     }
 
-    private fun registerSpotifyCommands(): com.mojang.brigadier.builder.LiteralArgumentBuilder<net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource> =
+    /**
+     * `/ft spotify help` - setting up Spotify Link step by step, since making your own Spotify app
+     * trips up new users. The dashboard link and the redirect address can be clicked: the link
+     * opens, and the address is copied, as it has to be pasted in exactly.
+     */
+    private fun showSpotifyHelp() {
+        val player = Minecraft.getInstance().player ?: return
+        val dashboard = "https://developer.spotify.com/dashboard"
+        val lines = listOf(
+            Component.literal("${TextUtils.FROST_TAG}§b§lSpotify Link setup §7(needs Spotify Premium)"),
+            Component.literal("§71. Turn on §fSpotify Link §7in §f/ft §7→ Misc."),
+            Component.literal("§72. Open the ").append(
+                Component.literal("§b§nSpotify Developer Dashboard").withStyle { it.withClickEvent(ClickEvent.OpenUrl(java.net.URI.create(dashboard))) },
+            ).append(Component.literal(" §7and log in with your Spotify account.")),
+            Component.literal("§73. Click §fCreate app§7. Any name and description work."),
+            Component.literal("§74. Under Redirect URIs, add ").append(
+                Component.literal("§b§n${SpotifyAuth.REDIRECT_URI}").withStyle {
+                    it.withClickEvent(ClickEvent.CopyToClipboard(SpotifyAuth.REDIRECT_URI))
+                        .withHoverEvent(HoverEvent.ShowText(Component.literal("Click to copy")))
+                },
+            ).append(Component.literal(" §7exactly §8(click to copy)§7, tick §fWeb API§7, and save.")),
+            Component.literal("§75. Copy the app's §fClient ID §7and run §f/ft spotify clientid <id>§7."),
+            Component.literal("§76. Run §f/ft spotify login §7and click §fAgree §7in the browser that opens."),
+            Component.literal("§7Done! Use §f/ft spotify next§7, §fprevious§7, §fplaypause §7and §fstatus§7, or bind them to keys in §f/ft §7→ QoL → Keybinds."),
+        )
+        lines.forEach(player::sendSystemMessage)
+    }
+
+    private fun registerSpotifyCommands(): LiteralArgumentBuilder<FabricClientCommandSource> =
         ClientCommands.literal("spotify")
             .executes { ctx ->
-                ctx.source.sendFeedback(Component.literal("${TextUtils.FROST_TAG}§7/frost spotify: clientid <id> | login | status | next | previous | playpause"))
+                ctx.source.sendFeedback(Component.literal("${TextUtils.FROST_TAG}§7/ft spotify: help | clientid <id> | login | status | next | previous | playpause"))
                 1
             }
+            .then(
+                ClientCommands.literal("help")
+                    .executes {
+                        showSpotifyHelp()
+                        1
+                    },
+            )
             .then(
                 ClientCommands.literal("clientid")
                     .then(
@@ -516,6 +579,8 @@ object Frost : ClientModInitializer {
         if (ChatParser.isBloodDoorOpenedMessage(text) && FunnyMap.inCatacombs) FunnyMap.onBloodDoorOpened()
         Mimic.onChat(text)
         PuzzleDone.onChat(text)
+        AutoRefill.onChat(text)
+        ChatPing.onChat(text)
         LagTime.onChat(text)
         if (FunnyMap.inCatacombs && PrinceKill.isKill(text)) FunnyMap.onPrinceKilled()
         KeyPickup.onChat(text)

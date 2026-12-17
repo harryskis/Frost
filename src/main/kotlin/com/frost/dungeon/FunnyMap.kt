@@ -236,11 +236,16 @@ object FunnyMap {
         return merged
     }
 
+    private fun bossKeyHeld(client: Minecraft): Boolean {
+        val key = ModConfig.getBossMapKey()
+        return key >= 0 && client.gui.screen() == null && InputConstants.isKeyDown(key)
+    }
+
     /** Skipped while a screen is open, so typing or binding the key can't also fire it. */
     private fun checkModeKey(client: Minecraft) {
         val key = ModConfig.getFunnyMapModeKey()
         val down = key >= 0 && client.gui.screen() == null && InputConstants.isKeyDown(key)
-        if (down && !modeKeyHeld) ModConfig.setFunnyModeEnabled(!ModConfig.isFunnyModeEnabled())
+        if (down && !modeKeyHeld && ModConfig.isCheatMode()) ModConfig.setFunnyModeEnabled(!ModConfig.isFunnyModeEnabled())
         modeKeyHeld = down
     }
 
@@ -299,8 +304,8 @@ object FunnyMap {
         // either of those alone too.
         val mapEnabled = ModConfig.isFunnyMapEnabled()
         if (mapEnabled) updateStarMobs(level, client)
-        // Instaclear Detection and Puzzle Done Messages only need it for room names.
-        if (!mapEnabled && !ModConfig.isFairyDoorEspEnabled() && !isBloodRushAlertActive() && !ModConfig.isInstaclearEnabled() && !ModConfig.isPuzzleDoneEnabled()) return
+        // Instaclear Detection, Puzzle Done Messages and Room PB only need it for room names.
+        if (!mapEnabled && !ModConfig.isFairyDoorEspEnabled() && !isBloodRushAlertActive() && !ModConfig.isInstaclearEnabled() && !ModConfig.isPuzzleDoneEnabled() && !ModConfig.isRoomPbEnabled()) return
         if (++tickCounter % SCAN_INTERVAL_TICKS != 0) return
         scan(level)
         // Once the real map is available it's the authority - a dead teammate's ghost can fly
@@ -427,9 +432,12 @@ object FunnyMap {
         if (client.gui.screen() is FunnyMapMoveScreen) return
         val level = client.level ?: return
         val player = client.player ?: return
-        // Boss rooms are off the grid, and a room map is no use there.
-        if (FunnyMapLayout.worldToTile(player.x) !in 0 until FunnyMapLayout.GRID_SIZE) return
-        if (FunnyMapLayout.worldToTile(player.z) !in 0 until FunnyMapLayout.GRID_SIZE) return
+        // Boss rooms are off the grid, and a room map is no use there - unless the Show in Boss key
+        // is held, to look back over the run. Not while a screen is open, so typing the key in chat
+        // doesn't flash it up.
+        val inBoss = FunnyMapLayout.worldToTile(player.x) !in 0 until FunnyMapLayout.GRID_SIZE ||
+            FunnyMapLayout.worldToTile(player.z) !in 0 until FunnyMapLayout.GRID_SIZE
+        if (inBoss && !bossKeyHeld(client)) return
 
         val scale = ModConfig.getFunnyMapScale()
         val (x, y) = FunnyMapRenderer.clampToScreen(ModConfig.getFunnyMapX(), ModConfig.getFunnyMapY(), scale, client)

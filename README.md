@@ -26,6 +26,7 @@
   - [Quality of life](#quality-of-life)
   - [Spotify](#spotify)
   - [Auto Update](#auto-update)
+  - [Custom FOV](#custom-fov)
 - [Use at your own risk](#use-at-your-own-risk)
 - [Commands](#commands)
 - [Building from source](#building-from-source)
@@ -38,7 +39,7 @@
 1. Install [Fabric Loader](https://fabricmc.net/use/) for **Minecraft 26.3**, running on **Java 25** or newer.
 2. Add [Fabric API](https://modrinth.com/mod/fabric-api) and [Fabric Language Kotlin](https://modrinth.com/mod/fabric-language-kotlin) to your `mods` folder.
 3. Download the latest `frost-<version>.jar` from [Releases](https://github.com/harryskis/Frost/releases) and drop it in `mods`. Delete any older Frost jar first.
-4. **Hypixel API key** (needed for secrets tracking and `/pb`): get one at [developer.hypixel.net](https://developer.hypixel.net), then run `/frost apikey <key>` or use `/frost` → Developer → Hypixel API. Keys expire every few days. If secrets stop showing up, make a new one.
+4. **Hypixel API key** (needed for secrets tracking and `/frost pb`): get one at [developer.hypixel.net](https://developer.hypixel.net), then run `/frost apikey <key>` or use `/frost` → Misc → Hypixel API. Keys expire every few days. If secrets stop showing up, make a new one.
 
 Optional: [Odin](https://github.com/odtheking/Odin) 0.4.0+ for [Aim Assist](#in-the-run).
 
@@ -48,7 +49,10 @@ Everything lives in the **`/frost`** menu:
 
 - **Left-click** a feature to turn it on or off.
 - **Right-click** it to open its settings underneath.
-- Drag the columns (Dungeons, QoL, Misc, Developer) anywhere. Right-click a column's header to collapse it.
+- Drag the columns (Visual, Gameplay, QoL, Chat, Misc) anywhere. Right-click a column's header to collapse it.
+- A red **⚠** after a name means it's against Hypixel's rules, and you can be banned for using it. Hover it to see the warning.
+- The **Legit / Cheat** switch under "by Bdlt" picks which you see. **Legit**, the default, hides every ⚠ feature and keeps it off. **Cheat** shows them again. Each feature keeps its own on/off setting either way. In Legit, Auto Party gets its own row under Gameplay, since Map Cycle Helper is hidden.
+- Click the number on any slider to type a value instead of dragging. Press Enter or click away to keep it.
 - Use the **search bar** at the bottom to find a feature.
 
 Any on-screen text Frost draws can be moved, resized and recolored from that feature's settings. To resize, hold it and scroll. Colors use a full color picker, and sounds can be chosen from every Minecraft sound with a search and preview.
@@ -62,6 +66,7 @@ Any on-screen text Frost draws can be moved, resized and recolored from that fea
 **Dungeon Map**: a movable map on your HUD.
 - It shows opened rooms and puts party members on it as skin heads that turn with them.
 - Room names turn green when a room is cleared, and secret counts appear once they're all found.
+- It hides itself in boss. Bind **Show in Boss** to a key and hold it to see the map there.
 - **Use NA Websocket**: with NoammAddons installed, the map also uses what its websocket shares, meaning rooms and doors other players have seen and each room's secrets found. Frost only listens on NoammAddons' own connection (with Noamm's OK) and never signs in to it itself.
 
 <details>
@@ -121,6 +126,10 @@ Any room not listed is worth **1**. `/frost roomweights reset` restores these.
 - The real time is Hypixel's run time minus the lag.
 - The line is green under 1s of lag, yellow under 5s, and red above that.
 
+**Room PB**: times how long you take to get every secret in a room, from your first secret to your last, so clearing mobs or leaving and coming back first doesn't count.
+- When you finish a room, chat shows your time and your PB, or `NEW PB!` when you beat it. See any room's PB with `/ft rpb <room>`.
+- Rooms with one secret aren't timed, and a room a teammate was in as a secret was found isn't counted, since the secret may not have been yours.
+
 ### Alerts and timers
 
 **Key Pickup**: shows "Wither Key Picked Up" or "Blood Key Picked Up" on screen, with a sound, when anyone picks up a key.
@@ -157,6 +166,8 @@ Each alert's message, color, position, size, duration and sound can be changed, 
 - It goes out the moment the puzzle finishes: the last blaze dying, the Creeper Beams creeper starting to ignite, or your last Tic Tac Toe move once the bot can only tie. Only the solver sends it.
 - Each is sent at most once per run, and not if someone already said it.
 
+**Auto Refill**: as you enter each dungeon, tops up your ender pearls (to 16) and Superboom TNT (to 64) from your sacks with Odin's `/od ep` and `/od sb`, two seconds apart. Each has its own toggle. Needs Odin installed.
+
 **M5 Shitters**: shows players on the M5 Shitters list in red in chat, Party Finder and the tab list.
 - Click a party in Party Finder, or a red name in chat, to see why they're listed.
 - **Database** lets you use your own list instead: a Google Sheet, Pastebin, GitHub file, or any JSON, CSV or text file.
@@ -188,6 +199,8 @@ Each alert's message, color, position, size, duration and sound can be changed, 
 - A rule can show text on screen, play a sound, or both.
 - Matching is plain text by default, or a regular expression with `$1`, `$2`… in the text. `&` color codes work too.
 
+**Chat Ping**: plays a sound when someone writes @ and your name in chat, like "@Steve come to blood". Any case works, your own messages don't count, and the sound, volume and pitch can be changed.
+
 **Etherwarp Container Fix**: lets you etherwarp onto crafting tables, hoppers, cauldrons, furnaces and similar blocks instead of opening them. Levers, skulls, chests and buttons still work normally for secrets.
 
 ### Spotify
@@ -216,6 +229,10 @@ Every app that controls Spotify needs its own free Spotify developer app. Frost 
 - It only installs versions built for your Minecraft version, and never goes back to an older one.
 - **Check Now** checks straight away and says in chat what it found.
 
+### Custom FOV
+
+**Custom FOV** (`/frost` → Visual): replaces your FOV from Video Settings with a slider from 110 to 180, past vanilla's 110 cap. Sprinting, speed and water still change it as normal.
+
 ---
 
 ## Use at your own risk
@@ -223,6 +240,8 @@ Every app that controls Spotify needs its own free Spotify developer app. Frost 
 Some features act for you: **Auto Croesus** clicks menus, **Map Cycle** and **Auto Party** send commands, **M5 Auto Ult** presses a key, and **Aim Assist** and **Leap Fix** move your camera. Hypixel's rules don't allow automating actions like these. All of them are off by default, and using them is your choice.
 
 ## Commands
+
+Every command works as `/frost` or, for short, `/ft`.
 
 | Command | What it does |
 | --- | --- |
@@ -233,9 +252,11 @@ Some features act for you: **Auto Croesus** clicks menus, **Map Cycle** and **Au
 | `/frost aim edit` | Toggles Aim Assist edit mode. |
 | `/frost shitters add <name> <reason>` | Adds a player to your own M5 Shitters additions. |
 | `/frost shitters remove \| reason \| list \| reload` | Manages and reloads the M5 Shitters list. |
+| `/frost spotify help` | Walks you through setting up Spotify Link, step by step. |
 | `/frost spotify clientid \| login \| status` | Sets up Spotify. |
 | `/frost spotify next \| previous \| playpause` | Controls playback. |
-| `/pb <player> <floor> [comp]` | Shows a player's S+ personal best on a floor (`f7`, `m5`…), or their fastest completion with `comp`. |
+| `/frost pb <player> <floor> [comp]` | Shows a player's S+ personal best on a floor (`f7`, `m5`…), or their fastest completion with `comp`. |
+| `/frost rpb <room>` | Shows your Room PB for a room, like `/ft rpb Catwalk`. Press Tab for the room names. |
 
 ## Building from source
 

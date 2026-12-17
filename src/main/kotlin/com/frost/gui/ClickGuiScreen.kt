@@ -28,7 +28,9 @@ import com.frost.config.DEFAULT_MAP_BACKGROUND_COLOR
 import com.frost.config.DEFAULT_STAR_MOB_ESP_COLOR
 import com.frost.config.MAX_AIM_ASSIST_STRENGTH
 import com.frost.config.MAX_MAP_ELEMENT_SIZE
+import com.frost.config.MAX_CUSTOM_FOV
 import com.frost.config.MIN_AIM_ASSIST_STRENGTH
+import com.frost.config.MIN_CUSTOM_FOV
 import com.frost.config.MIN_MAP_ELEMENT_SIZE
 import com.frost.config.ModConfig
 import com.frost.dungeon.AimAssist
@@ -39,6 +41,7 @@ import com.frost.dungeon.BloodTimer
 import com.frost.dungeon.Instaclear
 import com.frost.dungeon.KeyPickup
 import com.frost.dungeon.LeapFixRules
+import com.frost.qol.ChatPing
 import com.frost.qol.ChatRegex
 import com.frost.parsing.DungeonKey
 import com.frost.util.Sounds
@@ -123,11 +126,47 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
         // the last one in the list is the one on top.
         val topPanel = panels.lastOrNull { it.isOver(virtualMouseX.toDouble(), virtualMouseY.toDouble()) }
         for (panel in panels) panel.draw(if (panel === topPanel) frame else frame.withoutMouse(), query, virtualWidth, virtualHeight)
+        drawModeSwitch(frame)
         // Last, so its "Contact me" hover card sits on top of any column dragged underneath.
         FrostTheme.drawWordmark(context, font, virtualWidth, virtualMouseX, virtualMouseY)
         drawTooltip(frame, now)
 
         context.pose().popMatrix()
+    }
+
+    // The Legit / Cheat switch under "by Bdlt". Drawn over the columns, and before the wordmark so
+    // its "Contact me" card covers it.
+    private fun modeSegmentWidth() = maxOf(font.width(MODE_LEGIT), font.width(MODE_CHEAT)) + MODE_PADDING * 2
+    private fun modeSwitchLeft() = (virtualWidth - modeSegmentWidth() * 2) / 2
+    private fun modeSwitchTop() = FrostTheme.wordmarkContentStartY(font) - MODE_RAISE
+
+    private fun isOverModeSwitch(x: Double, y: Double): Boolean {
+        val left = modeSwitchLeft()
+        val top = modeSwitchTop()
+        return x >= left && x < left + modeSegmentWidth() * 2 && y >= top && y < top + MODE_HEIGHT
+    }
+
+    private fun drawModeSwitch(frame: GuiFrame) {
+        val context = frame.context
+        val segment = modeSegmentWidth()
+        val left = modeSwitchLeft()
+        val top = modeSwitchTop()
+        val cheat = ModConfig.isCheatMode()
+        val hovered = isOverModeSwitch(frame.mouseX.toDouble(), frame.mouseY.toDouble())
+        context.softFill(left, top, left + segment * 2, top + MODE_HEIGHT, if (hovered) ClickGuiColors.SURFACE_HOVER else ClickGuiColors.SURFACE)
+        val activeLeft = if (cheat) left + segment else left
+        context.softFill(activeLeft, top, activeLeft + segment, top + MODE_HEIGHT, if (cheat) MODE_CHEAT_COLOR else ClickGuiColors.ACCENT)
+        val textY = top + (MODE_HEIGHT - 8) / 2 + 1
+        context.text(font, MODE_LEGIT, left + (segment - font.width(MODE_LEGIT)) / 2, textY, if (cheat) ClickGuiColors.TEXT_DIM else ClickGuiColors.TEXT, false)
+        context.text(font, MODE_CHEAT, left + segment + (segment - font.width(MODE_CHEAT)) / 2, textY, if (cheat) ClickGuiColors.TEXT else ClickGuiColors.TEXT_DIM, false)
+        if (hovered) hoverTooltip(MODE_LEGIT, MODE_TOOLTIP)
+    }
+
+    private fun clickModeSwitch(x: Double) {
+        val cheat = x >= modeSwitchLeft() + modeSegmentWidth()
+        if (cheat == ModConfig.isCheatMode()) return
+        ModConfig.setCheatMode(cheat)
+        playClick()
     }
 
     private fun drawSearchBar(frame: GuiFrame) {
@@ -185,6 +224,10 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
         focusTextBox(null)
         capturingKey?.capturing = false
         capturingKey = null
+        if (isOverModeSwitch(virtual.x(), virtual.y())) {
+            if (isLeft(virtual)) clickModeSwitch(virtual.x())
+            return true
+        }
         val panel = panels.lastOrNull { it.isOver(virtual.x(), virtual.y()) }
         if (panel != null) {
             // Raised first, so a column dragged or clicked ends up on top of the others.
@@ -278,64 +321,104 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
         Minecraft.getInstance().gui.setScreen(screen)
     }
 
+    // Features marked .cheat() are against Hypixel's rules: they show a red warning sign, and say so
+    // at the top of their tooltip.
     private fun buildPanels(): List<GuiPanel> = listOf(
         GuiPanel(
-            "Dungeons",
-            listOf(contributionsFeature(), aimAssistFeature(), dungeonMapFeature(), funnyMapFeature(), mapCycleHelperFeature(), glassDoorsFeature(), starMobEspFeature(), fairyDoorEspFeature(), m5AutoUltFeature(), mimicFeature(), puzzleDoneFeature(), keyPickupFeature(), instaclearFeature(), bloodTimerFeature(), m5ShittersFeature(), partyFinderWarnFeature(), leapFixFeature(), croesusFeature(), lagTimeFeature()),
+            "Visual",
+            listOf(
+                dungeonMapFeature(),
+                funnyMapFeature().cheat(),
+                starMobEspFeature().cheat(),
+                fairyDoorEspFeature().cheat(),
+                glassDoorsFeature().cheat(),
+                customFovFeature(),
+            ),
+        ),
+        GuiPanel(
+            "Gameplay",
+            listOf(
+                aimAssistFeature().cheat(),
+                leapFixFeature().cheat(),
+                etherwarpContainerFixFeature(),
+                m5AutoUltFeature().cheat(),
+                autoRefillFeature(),
+                mapCycleHelperFeature().cheat(),
+                autoPartyFeature().legitOnly(),
+                croesusFeature(),
+            ),
         ),
         GuiPanel(
             "QoL",
             listOf(
-                GuiFeature(
-                    "Keybinds",
-                    "Press a key to run any command or chat message.",
-                    ModConfig::isKeybindsEnabled,
-                    ModConfig::setKeybindsEnabled,
-                    listOf(ActionSetting("Edit Keybinds", "Add, change or remove key bindings.") { open(KeybindsScreen(this)) }),
-                ),
+                bloodTimerFeature(),
+                keyPickupFeature(),
+                instaclearFeature().cheat(),
+                roomPbFeature(),
+                contributionsFeature(),
+                lagTimeFeature(),
+                keybindsFeature(),
+            ),
+        ),
+        GuiPanel(
+            "Chat",
+            listOf(
+                chatPingFeature(),
                 chatRegexFeature(),
-                GuiFeature(
-                    "Etherwarp Container Fix",
-                    "Lets you etherwarp onto blocks you'd otherwise open or use when right-clicked up close, like crafting tables, hoppers, cauldrons and furnaces. Levers, skulls, chests and buttons still work as normal, for secrets.",
-                    ModConfig::isEtherwarpContainerFixEnabled,
-                    ModConfig::setEtherwarpContainerFixEnabled,
-                    emptyList(),
-                ),
+                mimicFeature(),
+                puzzleDoneFeature(),
+                partyFinderWarnFeature(),
+                m5ShittersFeature(),
             ),
         ),
         GuiPanel(
             "Misc",
             listOf(
                 autoUpdateFeature(),
-                GuiFeature(
-                    "Spotify Link",
-                    "Control Spotify playback from in-game with /frost spotify.",
-                    ModConfig::isSpotifyLinkEnabled,
-                    ModConfig::setSpotifyLinkEnabled,
-                    listOf(
-                        TextSetting(
-                            "Client ID",
-                            "From your own Spotify Developer app. Afterwards, run /frost spotify login in chat.",
-                            SPOTIFY_ID_MAX_LENGTH,
-                            { ModConfig.get().spotifyClientId.orEmpty() },
-                            { value -> value.trim().takeIf { it.isNotEmpty() }?.let(ModConfig::setSpotifyClientId) },
-                        ),
-                    ),
-                ),
+                hypixelApiFeature(),
+                spotifyLinkFeature(),
             ),
         ),
-        GuiPanel(
-            "Developer",
-            listOf(
-                GuiFeature(
-                    "Hypixel API",
-                    "Your own API key, used to read each player's secrets for the run summary.",
-                    null,
-                    null,
-                    listOf(ActionSetting("Set API Key", "Enter or change your Hypixel API key.") { open(ApiKeyScreen(this)) }),
-                ),
+    )
+
+    private fun keybindsFeature() = GuiFeature(
+        "Keybinds",
+        "Press a key to run any command or chat message.",
+        ModConfig::isKeybindsEnabled,
+        ModConfig::setKeybindsEnabled,
+        listOf(ActionSetting("Edit Keybinds", "Add, change or remove key bindings.") { open(KeybindsScreen(this)) }),
+    )
+
+    private fun etherwarpContainerFixFeature() = GuiFeature(
+        "Etherwarp Container Fix",
+        "Lets you etherwarp onto blocks you'd otherwise open or use when right-clicked up close, like crafting tables, hoppers, cauldrons and furnaces. Levers, skulls, chests and buttons still work as normal, for secrets.",
+        ModConfig::isEtherwarpContainerFixEnabled,
+        ModConfig::setEtherwarpContainerFixEnabled,
+        emptyList(),
+    )
+
+    private fun spotifyLinkFeature() = GuiFeature(
+        "Spotify Link",
+        "Control Spotify playback from in-game with /frost spotify.",
+        ModConfig::isSpotifyLinkEnabled,
+        ModConfig::setSpotifyLinkEnabled,
+        listOf(
+            TextSetting(
+                "Client ID",
+                "From your own Spotify Developer app. Afterwards, run /frost spotify login in chat.",
+                SPOTIFY_ID_MAX_LENGTH,
+                { ModConfig.get().spotifyClientId.orEmpty() },
+                { value -> value.trim().takeIf { it.isNotEmpty() }?.let(ModConfig::setSpotifyClientId) },
             ),
         ),
+    )
+
+    private fun hypixelApiFeature() = GuiFeature(
+        "Hypixel API",
+        "Your own API key, used to read each player's secrets for the run summary.",
+        null,
+        null,
+        listOf(ActionSetting("Set API Key", "Enter or change your Hypixel API key.") { open(ApiKeyScreen(this)) }),
     )
 
     private fun contributionsFeature() = GuiFeature(
@@ -407,6 +490,12 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
             ModConfig::setFunnyMapEnabled,
             listOf(
                 ActionSetting("Edit Map", "Drag the map to move it. Hold it and scroll to resize.") { open(FunnyMapMoveScreen(this)) },
+                KeybindSetting(
+                    "Show in Boss",
+                    "Hold this key in boss to show the map, which is hidden there otherwise. Click to set it, Esc to unbind.",
+                    ModConfig::getBossMapKey,
+                    ModConfig::setBossMapKey,
+                ),
                 SelectorSetting(
                     "Map Style",
                     "How the map looks. Frost is Frost's own; NA, Odin and LCM look like NoammAddons', Odin's and LegitCatMod's dungeon maps. Works with Funny Map on or off.",
@@ -715,6 +804,45 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
         ),
     )
 
+    private fun chatPingFeature() = GuiFeature(
+        "Chat Ping",
+        "Plays a sound when someone writes @ and your name in chat - if you're Steve, \"@Steve come to blood\". Not for your own messages.",
+        ModConfig::isChatPingEnabled,
+        ModConfig::setChatPingEnabled,
+        listOf(
+            SoundSetting(
+                "Sound",
+                "Which Minecraft sound to play. Click one in the list to choose it and hear it; scroll the list or search it.",
+                { Sounds.all },
+                ModConfig::getChatPingSound,
+                ModConfig::setChatPingSound,
+                ChatPing::playSound,
+            ),
+            SliderSetting("Volume", "How loud the sound is.", 0, MAX_SOUND_VOLUME, "%", ModConfig::getChatPingSoundVolume, ModConfig::setChatPingSoundVolume),
+            SliderSetting(
+                "Pitch",
+                "How high the sound is. 100% is its normal pitch.",
+                MIN_SOUND_PITCH,
+                MAX_SOUND_PITCH,
+                "%",
+                ModConfig::getChatPingSoundPitch,
+                ModConfig::setChatPingSoundPitch,
+            ),
+            ActionSetting("Play Sound", "Plays the sound as it's set up now.") { ChatPing.playSound() },
+        ),
+    )
+
+    private fun autoRefillFeature() = GuiFeature(
+        "Auto Refill",
+        "Tops up your ender pearls and Superboom TNT from your sacks as you enter each dungeon, using Odin's /od ep and /od sb, two seconds apart. Needs Odin installed.",
+        ModConfig::isAutoRefillEnabled,
+        ModConfig::setAutoRefillEnabled,
+        listOf(
+            ToggleSetting("Ender Pearls", "Runs /od ep, filling your ender pearls back up to a stack from your sacks.", ModConfig::isAutoRefillPearls, ModConfig::setAutoRefillPearls),
+            ToggleSetting("Superboom TNT", "Runs /od sb, filling your Superboom TNT back up to a stack from your sacks.", ModConfig::isAutoRefillSuperboom, ModConfig::setAutoRefillSuperboom),
+        ),
+    )
+
     private fun keyPickupFeature() = GuiFeature(
         "Key Pickup",
         "When a wither or blood key is picked up, shows it on screen and plays a sound. Each can be turned off in here.",
@@ -806,6 +934,14 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
             ),
             ActionSetting("Play Sound", "Plays the sound as it's set up now.") { KeyPickup.playSound() },
         ),
+    )
+
+    private fun roomPbFeature() = GuiFeature(
+        "Room PB",
+        "Times how long you take to get every secret in a room, from your first secret to your last, so clearing mobs or leaving and coming back doesn't count. Says your time in chat and keeps your best for each room. Rooms with one secret, and rooms a teammate was in as a secret was found, aren't counted. See a room's PB with /ft rpb <room>.",
+        ModConfig::isRoomPbEnabled,
+        ModConfig::setRoomPbEnabled,
+        emptyList(),
     )
 
     private fun instaclearFeature() = GuiFeature(
@@ -1130,6 +1266,16 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
         emptyList(),
     )
 
+    private fun customFovFeature() = GuiFeature(
+        "Custom FOV",
+        "Replaces your FOV from Video Settings, and can go past its 110 cap. Sprinting, speed and water still change it as normal.",
+        ModConfig::isCustomFovEnabled,
+        ModConfig::setCustomFovEnabled,
+        listOf(
+            SliderSetting("FOV", "Your field of view while Custom FOV is on.", MIN_CUSTOM_FOV, MAX_CUSTOM_FOV, "", ModConfig::getCustomFov, ModConfig::setCustomFov),
+        ),
+    )
+
     private fun autoUpdateFeature() = GuiFeature(
         "Auto Update",
         "Downloads new versions of Frost from GitHub in the background, and installs them when you close the game, deleting the old jar.",
@@ -1186,25 +1332,38 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
             ),
             ToggleSetting(
                 "Auto Party",
-                "Saves your last full party from a dungeon. The Party Key invites them all, then warps the party in 2 seconds after everyone has joined.",
+                AUTO_PARTY_DESCRIPTION,
                 ModConfig::isAutoPartyEnabled,
                 ModConfig::setAutoPartyEnabled,
             ),
-            KeybindSetting(
-                "Party Key",
-                "The key that sends the party invite. Click to set it, Esc to unbind.",
-                ModConfig::getAutoPartyKey,
-                ModConfig::setAutoPartyKey,
-            ),
-            TextSetting(
-                "Party Command",
-                "Sent instead of the saved party, like /p [user1] [user2] ... [user5]. Leave it blank to use the saved party.",
-                AUTO_PARTY_COMMAND_MAX_LENGTH,
-                ModConfig::getAutoPartyCommand,
-                { ModConfig.setAutoPartyCommand(it.trim()) },
-            ),
-            ActionSetting("Show Saved Party", "Says in chat who's in the saved party.") { MapCycle.showSavedParty() },
+        ) + autoPartySettings(),
+    )
+
+    // Auto Party isn't a cheat, but in Cheat mode it's a setting of Map Cycle Helper. Legit mode
+    // hides that, so it gets a row of its own there instead.
+    private fun autoPartyFeature() = GuiFeature(
+        "Auto Party",
+        AUTO_PARTY_DESCRIPTION,
+        ModConfig::isAutoPartyEnabled,
+        ModConfig::setAutoPartyEnabled,
+        autoPartySettings(),
+    )
+
+    private fun autoPartySettings() = listOf(
+        KeybindSetting(
+            "Party Key",
+            "The key that sends the party invite. Click to set it, Esc to unbind.",
+            ModConfig::getAutoPartyKey,
+            ModConfig::setAutoPartyKey,
         ),
+        TextSetting(
+            "Party Command",
+            "Sent instead of the saved party, like /p [user1] [user2] ... [user5]. Leave it blank to use the saved party.",
+            AUTO_PARTY_COMMAND_MAX_LENGTH,
+            ModConfig::getAutoPartyCommand,
+            { ModConfig.setAutoPartyCommand(it.trim()) },
+        ),
+        ActionSetting("Show Saved Party", "Says in chat who's in the saved party.") { MapCycle.showSavedParty() },
     )
 
     private fun lagTimeFeature() = GuiFeature(
@@ -1233,8 +1392,8 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
                 "Open the Croesus menu while standing next to Croesus and it claims every run's chests for you, picking the most profitable from live Bazaar and auction prices, and clicking Croesus again each time a chest closes the menu. Close the menu to stop it. Clicks menus for you, which Hypixel's rules don't allow.",
                 ModConfig::isAutoCroesusEnabled,
                 ModConfig::setAutoCroesusEnabled,
-            ),
-            DropdownSetting("Auto Croesus Settings", "How Auto Croesus clicks, and when it uses a Dungeon Chest Key.", autoCroesusSettings()),
+            ).cheat(),
+            DropdownSetting("Auto Croesus Settings", "How Auto Croesus clicks, and when it uses a Dungeon Chest Key.", autoCroesusSettings()).cheat(),
         ),
     )
 
@@ -1308,9 +1467,20 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
         private const val TOOLTIP_PADDING = 5
         private const val TOOLTIP_CURSOR_GAP = 10
 
+        private const val MODE_LEGIT = "Legit"
+        private const val MODE_CHEAT = "Cheat"
+        private const val MODE_PADDING = 7
+        private const val MODE_HEIGHT = 11
+        private const val MODE_RAISE = 4
+        private val MODE_CHEAT_COLOR = 0xFFC83C3C.toInt()
+        private const val MODE_TOOLTIP =
+            "Legit hides every feature that's against Hypixel's rules (the ones marked \u26A0) and keeps them all off.\n\nCheat shows them again. Each one keeps its own on/off setting either way."
+
         private const val SPOTIFY_ID_MAX_LENGTH = 64
         private const val CHAT_CHANNEL_MAX_LENGTH = 16
         private const val AUTO_PARTY_COMMAND_MAX_LENGTH = 100
+        private const val AUTO_PARTY_DESCRIPTION =
+            "Saves your last full party from a dungeon. The Party Key invites them all, then warps the party in 2 seconds after everyone has joined."
         private const val SHITTERS_URL_MAX_LENGTH = 512
         private const val CHAT_REGEX_MAX_LENGTH = 256
         private const val INSTACLEAR_MESSAGE_MAX_LENGTH = 64

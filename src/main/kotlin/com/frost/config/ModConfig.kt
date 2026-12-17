@@ -47,6 +47,9 @@ val DEFAULT_ROOM_WEIGHTS: Map<String, Double> = mapOf(
 
 data class ModConfigData(
     var hypixelApiKey: String? = null,
+    // The menu's Legit / Cheat switch. Legit (the default) hides every feature that's against
+    // Hypixel's rules and keeps it off, without touching its own saved on/off.
+    var cheatMode: Boolean = false,
     // Per-room difficulty weight, keyed by the room's real name (e.g. "Crypt", "Ice
     // Fill") - a room absent from this map hasn't been customized yet and defaults to 1.0
     // (see ModConfig.getRoomWeight), not 0, so an unconfigured room still counts normally.
@@ -205,6 +208,8 @@ data class ModConfigData(
     // meaning "not bound".
     var funnyMapLegit: Boolean = true,
     var funnyMapModeKey: Int = -1,
+    // Held in boss to show the dungeon map, which is hidden there otherwise. -1 means "not bound".
+    var bossMapKey: Int = -1,
     // Turns the door out of the entrance room into glass - see com.frost.dungeon.GlassDoors. The
     // second setting extends that to wither doors.
     var glassDoorsEnabled: Boolean = false,
@@ -238,6 +243,11 @@ data class ModConfigData(
     // prince or a bat, each message on its own toggle.
     // Puzzle Done Messages - see com.frost.dungeon.PuzzleDone. Tells the party when you finish each
     // toggled puzzle.
+    // Auto Refill - see com.frost.dungeon.AutoRefill. Tops up pearls and Superboom TNT with Odin's
+    // /od ep and /od sb on entering a dungeon.
+    var autoRefillEnabled: Boolean = false,
+    var autoRefillPearls: Boolean = true,
+    var autoRefillSuperboom: Boolean = true,
     var puzzleDoneEnabled: Boolean = false,
     var puzzleDoneBlaze: Boolean = true,
     var puzzleDoneTicTacToe: Boolean = true,
@@ -251,6 +261,9 @@ data class ModConfigData(
     var lagTimeEnabled: Boolean = false,
     // Auto Update - see com.frost.update.AutoUpdater. Installs newer Frost jars from GitHub when
     // the game closes: full releases, betas, or both.
+    // Custom FOV - see com.frost.mixin.CameraMixin. Replaces the FOV from Video Settings, past its 110 cap.
+    var customFovEnabled: Boolean = false,
+    var customFov: Int = DEFAULT_CUSTOM_FOV,
     var autoUpdateEnabled: Boolean = true,
     var autoUpdateReleases: Boolean = true,
     var autoUpdateBetas: Boolean = false,
@@ -281,11 +294,20 @@ data class ModConfigData(
     var bloodAlertSoundPitch: Int = DEFAULT_SOUND_PERCENT,
     // Instaclear Detection - see com.frost.dungeon.Instaclear. The on-screen message, its color
     // and how long it shows, then whether to tell the party and queue the floor again.
+    // Room PB - see com.frost.dungeon.RoomPb. roomPbs is each room's best secrets time in
+    // milliseconds, by room name.
+    var roomPbEnabled: Boolean = false,
+    var roomPbs: MutableMap<String, Long> = mutableMapOf(),
     var instaclearEnabled: Boolean = false,
     var instaclearMessage: String = DEFAULT_INSTACLEAR_MESSAGE,
     var instaclearColor: Int = DEFAULT_INSTACLEAR_COLOR,
     var instaclearSeconds: Int = DEFAULT_INSTACLEAR_SECONDS,
     var instaclearChatEnabled: Boolean = false,
+    // Chat Ping - see com.frost.qol.ChatPing. A sound when someone writes @ and your name in chat.
+    var chatPingEnabled: Boolean = false,
+    var chatPingSound: String = DEFAULT_CHAT_PING_SOUND,
+    var chatPingSoundVolume: Int = DEFAULT_SOUND_PERCENT,
+    var chatPingSoundPitch: Int = DEFAULT_SOUND_PERCENT,
     var instaclearSoundEnabled: Boolean = true,
     var instaclearSound: String = DEFAULT_INSTACLEAR_SOUND,
     var instaclearSoundVolume: Int = DEFAULT_SOUND_PERCENT,
@@ -354,6 +376,7 @@ const val DEFAULT_INSTACLEAR_MESSAGE = "Instacleared"
 const val DEFAULT_INSTACLEAR_COLOR = 0xFFFF5555.toInt()
 const val DEFAULT_INSTACLEAR_SECONDS = 3
 const val DEFAULT_INSTACLEAR_SOUND = "minecraft:block.note_block.pling"
+const val DEFAULT_CHAT_PING_SOUND = "minecraft:entity.experience_orb.pickup"
 const val DEFAULT_BLOOD_TIMER_X = 0.5f
 const val DEFAULT_BLOOD_TIMER_Y = 0.6f
 const val DEFAULT_BLOOD_TIMER_SIZE = 150
@@ -386,6 +409,9 @@ const val MAX_SOUND_VOLUME = 100
 const val MIN_SOUND_PITCH = 50
 const val MAX_SOUND_PITCH = 200
 const val DEFAULT_M5_SHITTERS_URL = "https://jsonhosting.com/api/json/e7619cc9/raw"
+const val MIN_CUSTOM_FOV = 110
+const val MAX_CUSTOM_FOV = 180
+const val DEFAULT_CUSTOM_FOV = 120
 const val MIN_AIM_ASSIST_STRENGTH = 1
 const val MAX_AIM_ASSIST_STRENGTH = 100
 
@@ -439,6 +465,10 @@ object ModConfig {
         Files.createDirectories(path.parent)
         Files.newBufferedWriter(path).use { gson.toJson(config, it) }
     }
+
+    /** Cheat mode shows and allows the features against Hypixel's rules; Legit hides them and keeps them off. */
+    fun isCheatMode(): Boolean = get().cheatMode
+    fun setCheatMode(enabled: Boolean) = update { it.cheatMode = enabled }
 
     fun setApiKey(key: String) {
         val config = get()
@@ -503,14 +533,15 @@ object ModConfig {
     }
 
 
-    // Columns that have been renamed, by their new name: where the old one was saved still counts.
-    private val RENAMED_PANELS = mapOf("QoL" to "Quality of Life")
+    // Columns are saved under the layout they belong to. When the columns were regrouped into Visual,
+    // Gameplay, QoL, Chat and Misc, the old positions would have put the new columns on top of each
+    // other, so every column starts again from its default spot.
+    private const val PANEL_LAYOUT = "v2/"
 
-    fun getClickGuiPanel(name: String): ClickGuiPanelState? =
-        get().clickGuiPanels[name] ?: RENAMED_PANELS[name]?.let { get().clickGuiPanels[it] }
+    fun getClickGuiPanel(name: String): ClickGuiPanelState? = get().clickGuiPanels[PANEL_LAYOUT + name]
     fun setClickGuiPanel(name: String, x: Int, y: Int, extended: Boolean) {
         val config = get()
-        config.clickGuiPanels[name] = ClickGuiPanelState(x, y, extended)
+        config.clickGuiPanels[PANEL_LAYOUT + name] = ClickGuiPanelState(x, y, extended)
         save(config)
     }
 
@@ -546,14 +577,14 @@ object ModConfig {
     }
 
     /** The Funny Map feature in the menu. Off is what makes Dungeon Map legit. */
-    fun isFunnyModeEnabled(): Boolean = !get().funnyMapLegit
+    fun isFunnyModeEnabled(): Boolean = !get().funnyMapLegit && isCheatMode()
     fun setFunnyModeEnabled(enabled: Boolean) {
         val config = get()
         config.funnyMapLegit = !enabled
         save(config)
     }
 
-    fun isMapCycleHelperEnabled(): Boolean = get().mapCycleHelperEnabled
+    fun isMapCycleHelperEnabled(): Boolean = get().mapCycleHelperEnabled && isCheatMode()
     fun setMapCycleHelperEnabled(enabled: Boolean) = update { it.mapCycleHelperEnabled = enabled }
     fun isMapCycleEnabled(): Boolean = get().mapCycleEnabled
     fun setMapCycleEnabled(enabled: Boolean) = update { it.mapCycleEnabled = enabled }
@@ -568,6 +599,8 @@ object ModConfig {
     fun isAnnounceBloodRushEnabled(): Boolean = get().announceBloodRushEnabled
     fun setAnnounceBloodRushEnabled(enabled: Boolean) = update { it.announceBloodRushEnabled = enabled }
     fun isAutoPartyEnabled(): Boolean = get().autoPartyEnabled
+    /** Auto Party isn't a cheat, so in Legit mode it runs on its own; in Cheat mode it's a setting of Map Cycle Helper. */
+    fun isAutoPartyActive(): Boolean = isAutoPartyEnabled() && (!isCheatMode() || isMapCycleHelperEnabled())
     fun setAutoPartyEnabled(enabled: Boolean) = update { it.autoPartyEnabled = enabled }
     fun getAutoPartyKey(): Int = get().autoPartyKey
     fun setAutoPartyKey(keyCode: Int) = update { it.autoPartyKey = keyCode }
@@ -589,7 +622,7 @@ object ModConfig {
     fun isPfWarnShitter(): Boolean = get().pfWarnShitter
     fun setPfWarnShitter(enabled: Boolean) = update { it.pfWarnShitter = enabled }
 
-    fun isM5AutoUltEnabled(): Boolean = get().m5AutoUltEnabled
+    fun isM5AutoUltEnabled(): Boolean = get().m5AutoUltEnabled && isCheatMode()
     fun setM5AutoUltEnabled(enabled: Boolean) {
         val config = get()
         config.m5AutoUltEnabled = enabled
@@ -600,7 +633,7 @@ object ModConfig {
         get().leapFixTimeout.coerceIn(com.frost.dungeon.LeapFixRules.MIN_TIMEOUT_TICKS, com.frost.dungeon.LeapFixRules.MAX_TIMEOUT_TICKS)
     fun setLeapFixTimeout(ticks: Int) = update { it.leapFixTimeout = ticks }
 
-    fun isLeapFixEnabled(): Boolean = get().leapFixEnabled
+    fun isLeapFixEnabled(): Boolean = get().leapFixEnabled && isCheatMode()
     fun setLeapFixEnabled(enabled: Boolean) {
         val config = get()
         config.leapFixEnabled = enabled
@@ -613,6 +646,9 @@ object ModConfig {
         config.starMobEspFilled = filled
         save(config)
     }
+
+    fun getBossMapKey(): Int = get().bossMapKey
+    fun setBossMapKey(keyCode: Int) = update { it.bossMapKey = keyCode }
 
     fun getFunnyMapModeKey(): Int = get().funnyMapModeKey
     fun setFunnyMapModeKey(keyCode: Int) {
@@ -636,7 +672,7 @@ object ModConfig {
         save(config)
     }
 
-    fun isStarMobEspEnabled(): Boolean = get().starMobEspEnabled
+    fun isStarMobEspEnabled(): Boolean = get().starMobEspEnabled && isCheatMode()
     fun setStarMobEspEnabled(enabled: Boolean) {
         val config = get()
         config.starMobEspEnabled = enabled
@@ -695,7 +731,7 @@ object ModConfig {
         save(config)
     }
 
-    fun isFairyDoorEspEnabled(): Boolean = get().fairyDoorEspEnabled
+    fun isFairyDoorEspEnabled(): Boolean = get().fairyDoorEspEnabled && isCheatMode()
     fun setFairyDoorEspEnabled(enabled: Boolean) {
         val config = get()
         config.fairyDoorEspEnabled = enabled
@@ -704,6 +740,11 @@ object ModConfig {
 
     fun isLagTimeEnabled(): Boolean = get().lagTimeEnabled
     fun setLagTimeEnabled(enabled: Boolean) = update { it.lagTimeEnabled = enabled }
+
+    fun isCustomFovEnabled(): Boolean = get().customFovEnabled
+    fun setCustomFovEnabled(enabled: Boolean) = update { it.customFovEnabled = enabled }
+    fun getCustomFov(): Int = get().customFov.coerceIn(MIN_CUSTOM_FOV, MAX_CUSTOM_FOV)
+    fun setCustomFov(fov: Int) = update { it.customFov = fov.coerceIn(MIN_CUSTOM_FOV, MAX_CUSTOM_FOV) }
 
     fun isAutoUpdateEnabled(): Boolean = get().autoUpdateEnabled
     fun setAutoUpdateEnabled(enabled: Boolean) = update { it.autoUpdateEnabled = enabled }
@@ -723,6 +764,13 @@ object ModConfig {
 
     fun isBatMessageEnabled(): Boolean = get().batMessageEnabled
     fun setBatMessageEnabled(enabled: Boolean) = update { it.batMessageEnabled = enabled }
+
+    fun isAutoRefillEnabled(): Boolean = get().autoRefillEnabled
+    fun setAutoRefillEnabled(enabled: Boolean) = update { it.autoRefillEnabled = enabled }
+    fun isAutoRefillPearls(): Boolean = get().autoRefillPearls
+    fun setAutoRefillPearls(enabled: Boolean) = update { it.autoRefillPearls = enabled }
+    fun isAutoRefillSuperboom(): Boolean = get().autoRefillSuperboom
+    fun setAutoRefillSuperboom(enabled: Boolean) = update { it.autoRefillSuperboom = enabled }
 
     fun isPuzzleDoneEnabled(): Boolean = get().puzzleDoneEnabled
     fun setPuzzleDoneEnabled(enabled: Boolean) = update { it.puzzleDoneEnabled = enabled }
@@ -808,7 +856,12 @@ object ModConfig {
     fun getBloodAlertSoundPitch(): Int = get().bloodAlertSoundPitch.coerceIn(MIN_SOUND_PITCH, MAX_SOUND_PITCH)
     fun setBloodAlertSoundPitch(pitch: Int) = update { it.bloodAlertSoundPitch = pitch }
 
-    fun isInstaclearEnabled(): Boolean = get().instaclearEnabled
+    fun isRoomPbEnabled(): Boolean = get().roomPbEnabled
+    fun setRoomPbEnabled(enabled: Boolean) = update { it.roomPbEnabled = enabled }
+    fun getRoomPb(room: String): Long? = get().roomPbs[room]
+    fun setRoomPb(room: String, millis: Long) = update { it.roomPbs[room] = millis }
+
+    fun isInstaclearEnabled(): Boolean = get().instaclearEnabled && isCheatMode()
     fun setInstaclearEnabled(enabled: Boolean) = update { it.instaclearEnabled = enabled }
 
     /** A blank message goes back to the default, rather than showing nothing. */
@@ -823,6 +876,15 @@ object ModConfig {
 
     fun getInstaclearSeconds(): Int = get().instaclearSeconds.coerceIn(MIN_KEY_NOTIFICATION_SECONDS, MAX_KEY_NOTIFICATION_SECONDS)
     fun setInstaclearSeconds(seconds: Int) = update { it.instaclearSeconds = seconds }
+
+    fun isChatPingEnabled(): Boolean = get().chatPingEnabled
+    fun setChatPingEnabled(enabled: Boolean) = update { it.chatPingEnabled = enabled }
+    fun getChatPingSound(): String = get().chatPingSound.ifBlank { DEFAULT_CHAT_PING_SOUND }
+    fun setChatPingSound(id: String) = update { it.chatPingSound = id }
+    fun getChatPingSoundVolume(): Int = get().chatPingSoundVolume.coerceIn(0, MAX_SOUND_VOLUME)
+    fun setChatPingSoundVolume(volume: Int) = update { it.chatPingSoundVolume = volume }
+    fun getChatPingSoundPitch(): Int = get().chatPingSoundPitch.coerceIn(MIN_SOUND_PITCH, MAX_SOUND_PITCH)
+    fun setChatPingSoundPitch(pitch: Int) = update { it.chatPingSoundPitch = pitch }
 
     fun isInstaclearSoundEnabled(): Boolean = get().instaclearSoundEnabled
     fun setInstaclearSoundEnabled(enabled: Boolean) = update { it.instaclearSoundEnabled = enabled }
@@ -991,7 +1053,7 @@ object ModConfig {
     /** Auto Croesus is a setting of Croesus, so it only runs with Croesus on too. */
     fun isAutoCroesusActive(): Boolean = isCroesusEnabled() && isAutoCroesusEnabled()
 
-    fun isAutoCroesusEnabled(): Boolean = get().autoCroesusEnabled
+    fun isAutoCroesusEnabled(): Boolean = get().autoCroesusEnabled && isCheatMode()
     fun setAutoCroesusEnabled(enabled: Boolean) = update { it.autoCroesusEnabled = enabled }
 
     fun getAutoCroesusDelay(): Int = get().autoCroesusDelay.coerceIn(MIN_AUTO_CROESUS_DELAY, MAX_AUTO_CROESUS_DELAY)
@@ -1051,7 +1113,7 @@ object ModConfig {
         save(config)
     }
 
-    fun isGlassDoorsEnabled(): Boolean = get().glassDoorsEnabled
+    fun isGlassDoorsEnabled(): Boolean = get().glassDoorsEnabled && isCheatMode()
     fun setGlassDoorsEnabled(enabled: Boolean) {
         val config = get()
         config.glassDoorsEnabled = enabled
@@ -1065,7 +1127,7 @@ object ModConfig {
         save(config)
     }
 
-    fun isAimAssistEnabled(): Boolean = get().aimAssistEnabled
+    fun isAimAssistEnabled(): Boolean = get().aimAssistEnabled && isCheatMode()
     fun setAimAssistEnabled(enabled: Boolean) {
         val config = get()
         config.aimAssistEnabled = enabled

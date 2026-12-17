@@ -107,6 +107,16 @@ object ClickGuiLayout {
         return (min + fraction * (max - min)).roundToInt()
     }
 
+    /** What can be typed into a slider's number box: digits, and a leading minus if it goes below zero. */
+    fun sliderDigits(text: String, allowNegative: Boolean): String {
+        val negative = allowNegative && text.startsWith("-")
+        val digits = text.filter(Char::isDigit)
+        return if (negative) "-$digits" else digits
+    }
+
+    /** A number typed into a slider, kept in range, or null if nothing usable was typed. */
+    fun typedSliderValue(text: String, min: Int, max: Int): Int? = text.trim().toLongOrNull()?.coerceIn(min.toLong(), max.toLong())?.toInt()
+
     /** How far along its track a slider's value sits, from 0 to 1. */
     fun sliderFraction(value: Int, min: Int, max: Int): Float =
         if (max <= min) 0f else ((value - min).toFloat() / (max - min)).coerceIn(0f, 1f)

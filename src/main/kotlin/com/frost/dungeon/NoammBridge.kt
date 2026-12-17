@@ -14,12 +14,17 @@ import net.fabricmc.loader.api.FabricLoader
  * It sends nothing.
  *
  * Found by reflection, so Frost builds and runs the same without NoammAddons. Confirmed against
- * NoammAddons 1.3.3 for 26.3; if a later version renames any of this, it's logged once and
- * quietly does nothing.
+ * NoammAddons 1.3.3 and 1.3.7 for 26.3; if a later version renames any of this, it's logged once
+ * and quietly does nothing.
  */
 object NoammBridge {
     private const val MOD_ID = "noammaddons"
-    private const val PAYLOAD_EVENT = "com.github.noamm9.event.impl.WebSocketEvent\$Payload"
+    // The event NoammAddons posts with each message, newest name first: 1.3.7 renamed it from
+    // the one 1.3.3 used. The message itself is the same raw JSON either way.
+    private val MESSAGE_EVENTS = listOf(
+        "com.github.noamm9.event.impl.WebSocketMessageEvent",
+        "com.github.noamm9.event.impl.WebSocketEvent\$Payload",
+    )
     private const val LISTENER = "com.github.noamm9.event.EventListener"
     private const val PRIORITY = "com.github.noamm9.event.priority.EventPriority"
 
@@ -29,7 +34,8 @@ object NoammBridge {
     fun register() {
         if (!FabricLoader.getInstance().isModLoaded(MOD_ID)) return
         try {
-            val payloadClass = Class.forName(PAYLOAD_EVENT)
+            val payloadClass = MESSAGE_EVENTS.firstNotNullOfOrNull { name -> runCatching { Class.forName(name) }.getOrNull() }
+                ?: throw ClassNotFoundException("none of ${MESSAGE_EVENTS.joinToString()}")
             val getMessage = payloadClass.getMethod("getMessage")
             val priorityClass = Class.forName(PRIORITY)
             val low = priorityClass.enumConstants.first { (it as Enum<*>).name == "LOW" }
@@ -41,7 +47,7 @@ object NoammBridge {
                 .getConstructor(Class::class.java, priorityClass, Boolean::class.javaPrimitiveType, Function1::class.java)
                 .newInstance(payloadClass, low, false, callback)
             listener.javaClass.getMethod("register").invoke(listener)
-            Frost.logger.info("Listening to NoammAddons' websocket for shared dungeon data")
+            Frost.logger.info("Listening to NoammAddons' websocket for shared dungeon data (${payloadClass.simpleName})")
         } catch (e: ReflectiveOperationException) {
             Frost.logger.warn("Couldn't listen to NoammAddons' websocket - its classes may have changed", e)
         } catch (e: RuntimeException) {

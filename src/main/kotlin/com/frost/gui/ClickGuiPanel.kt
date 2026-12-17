@@ -18,6 +18,23 @@ class GuiFeature(
     // Can be swapped while the menu is open, for a feature whose rows come and go, like Chat Regex's rules.
     var settings: List<GuiSetting>,
 ) {
+    /** Against Hypixel's rules - see [CheatMarker]. */
+    var cheat = false
+        private set
+
+    fun cheat() = apply { cheat = true }
+
+    /** Only shown in Legit mode - a stand-in for something that lives inside a cheat feature in Cheat mode. */
+    private var legitOnly = false
+
+    fun legitOnly() = apply { legitOnly = true }
+
+    /** Legit mode hides cheat features, and cheat settings inside the rest. */
+    fun isShown(): Boolean = if (ModConfig.isCheatMode()) !legitOnly else !cheat
+
+    private val shownSettings: List<GuiSetting>
+        get() = if (ModConfig.isCheatMode()) settings else settings.filterNot { it.cheat }
+
     var expanded = false
     private var rowY = 0
     private var rowX = 0
@@ -25,10 +42,10 @@ class GuiFeature(
     private val hoverAnim = GuiAnimation(false, HOVER_MILLIS)
     private val openAnim = GuiAnimation(false, OPEN_MILLIS)
 
-    private val settingsHeight get() = settings.sumOf { it.height }
+    private val settingsHeight get() = shownSettings.sumOf { it.height }
     val height: Int get() = ClickGuiLayout.ROW_HEIGHT + (settingsHeight * openAnim.value).toInt()
 
-    fun matches(query: String) = ClickGuiLayout.matchesSearch(query, name, settings.flatMap { it.searchNames() })
+    fun matches(query: String) = ClickGuiLayout.matchesSearch(query, name, shownSettings.flatMap { it.searchNames() })
 
     fun draw(frame: GuiFrame, x: Int, y: Int) {
         rowX = x
@@ -42,8 +59,12 @@ class GuiFeature(
         val offColor = ClickGuiLayout.lerpColor(ClickGuiColors.ROW, ClickGuiColors.ROW_HOVER, hoverAnim.value)
         val onColor = ClickGuiLayout.lerpColor(ClickGuiColors.ACCENT, ClickGuiColors.ACCENT_HOVER, hoverAnim.value)
         frame.context.fill(x, y, x + width, y + ClickGuiLayout.ROW_HEIGHT, ClickGuiLayout.lerpColor(offColor, onColor, enabledAnim.value))
-        frame.context.text(frame.font, name, x + (width - frame.font.width(name)) / 2, y + (ClickGuiLayout.ROW_HEIGHT - 8) / 2, ClickGuiColors.TEXT, false)
-        if (settings.isNotEmpty()) {
+        val nameWidth = frame.font.width(name) + if (cheat) CheatMarker.width(frame.font) else 0
+        val nameX = x + (width - nameWidth) / 2
+        val textY = y + (ClickGuiLayout.ROW_HEIGHT - 8) / 2
+        frame.context.text(frame.font, name, nameX, textY, ClickGuiColors.TEXT, false)
+        if (cheat) CheatMarker.draw(frame, nameX + frame.font.width(name), textY)
+        if (shownSettings.isNotEmpty()) {
             val chevronColor = if (enabledAnim.value > 0.5f) ClickGuiColors.TEXT else ClickGuiColors.TEXT_DIM
             drawChevron(frame.context, x + width - ClickGuiLayout.PADDING - CHEVRON_WIDTH, y + ClickGuiLayout.ROW_HEIGHT / 2 - 1, expanded, chevronColor)
         }
@@ -57,18 +78,21 @@ class GuiFeature(
         // Hidden rows during the opening animation shouldn't react to the mouse yet.
         val settingFrame = if (openAnim.isSettled) frame else frame.withoutMouse()
         var settingY = top
-        for (setting in settings) {
+        for (setting in shownSettings) {
             setting.draw(settingFrame, x, settingY, width)
             settingY += setting.height
         }
         frame.context.disableScissor()
     }
 
-    private fun tooltip(): String = when {
-        settings.isEmpty() -> description
-        getter == null -> "$description\n\nClick for settings."
-        else -> "$description\n\nLeft-click to toggle, right-click for settings."
-    }
+    private fun tooltip(): String = CheatMarker.tooltip(
+        cheat,
+        when {
+            shownSettings.isEmpty() -> description
+            getter == null -> "$description\n\nClick for settings."
+            else -> "$description\n\nLeft-click to toggle, right-click for settings."
+        },
+    )
 
     private fun isOverRow(mouseX: Double, mouseY: Double): Boolean =
         mouseX >= rowX && mouseX < rowX + ClickGuiLayout.PANEL_WIDTH && mouseY >= rowY && mouseY < rowY + ClickGuiLayout.ROW_HEIGHT
@@ -79,7 +103,7 @@ class GuiFeature(
             when {
                 event.button() == InputConstants.MOUSE_BUTTON_LEFT && toggles -> setter!!(!getter!!())
                 event.button() == InputConstants.MOUSE_BUTTON_LEFT || event.button() == InputConstants.MOUSE_BUTTON_RIGHT -> {
-                    if (settings.isEmpty()) return false
+                    if (shownSettings.isEmpty()) return false
                     expanded = !expanded
                 }
                 else -> return false
@@ -87,12 +111,12 @@ class GuiFeature(
             screen.playClick()
             return true
         }
-        return openAnim.isSettled && expanded && settings.any { it.mouseClicked(event, screen) }
+        return openAnim.isSettled && expanded && shownSettings.any { it.mouseClicked(event, screen) }
     }
 
     /** Gives a setting under the mouse, like a list, the scroll before the column gets it. */
     fun mouseScrolled(mouseX: Double, mouseY: Double, scrollY: Double): Boolean =
-        openAnim.isSettled && expanded && settings.any { it.mouseScrolled(mouseX, mouseY, scrollY) }
+        openAnim.isSettled && expanded && shownSettings.any { it.mouseScrolled(mouseX, mouseY, scrollY) }
 
     private companion object {
         const val ENABLE_MILLIS = 120f
@@ -134,7 +158,7 @@ class GuiPanel(val name: String, private val features: List<GuiFeature>) {
         y = ClickGuiLayout.clampPanelY(y, screenHeight)
         openAnim.update(extended, frame.dtMillis)
         val width = ClickGuiLayout.PANEL_WIDTH
-        val visible = features.filter { it.matches(query) }
+        val visible = features.filter { it.isShown() && it.matches(query) }
         val contentHeight = visible.sumOf { it.height }
         val fitted = ClickGuiLayout.visibleBodyHeight(contentHeight, y, screenHeight)
         bodyHeight = (fitted * openAnim.value).toInt()
@@ -187,7 +211,7 @@ class GuiPanel(val name: String, private val features: List<GuiFeature>) {
             }
             return true
         }
-        if (isOverBody(event.y())) features.filter { it.matches(query) }.any { it.mouseClicked(event, screen) }
+        if (isOverBody(event.y())) features.filter { it.isShown() && it.matches(query) }.any { it.mouseClicked(event, screen) }
         return true
     }
 
@@ -205,7 +229,7 @@ class GuiPanel(val name: String, private val features: List<GuiFeature>) {
     }
 
     fun mouseScrolled(mouseX: Double, mouseY: Double, query: String, scrollY: Double) {
-        if (isOverBody(mouseY) && features.filter { it.matches(query) }.any { it.mouseScrolled(mouseX, mouseY, scrollY) }) return
+        if (isOverBody(mouseY) && features.filter { it.isShown() && it.matches(query) }.any { it.mouseScrolled(mouseX, mouseY, scrollY) }) return
         if (extended) scroll -= (scrollY * ClickGuiLayout.SCROLL_STEP).toInt()
     }
 

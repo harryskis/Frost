@@ -114,7 +114,7 @@ object MapCycle {
     private fun checkPartyKey(client: Minecraft) {
         val key = ModConfig.getAutoPartyKey()
         val down = key >= 0 && client.gui.screen() == null && InputConstants.isKeyDown(key)
-        if (down && !partyKeyHeld && ModConfig.isMapCycleHelperEnabled() && ModConfig.isAutoPartyEnabled()) invite(client)
+        if (down && !partyKeyHeld && ModConfig.isAutoPartyActive()) invite(client)
         partyKeyHeld = down
     }
 

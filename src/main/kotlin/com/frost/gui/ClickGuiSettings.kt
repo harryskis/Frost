@@ -63,6 +63,10 @@ fun GuiGraphicsExtractor.softFill(left: Int, top: Int, right: Int, bottom: Int, 
 /** One row inside a feature's dropdown. Each remembers where it was last drawn, and input is
  * tested against that. */
 abstract class GuiSetting(val name: String, val description: String) {
+    /** Against Hypixel's rules - see [CheatMarker]. Set with [cheat]. */
+    var cheat = false
+        internal set
+
     protected var x = 0
     protected var y = 0
     protected var width = 0
@@ -79,7 +83,7 @@ abstract class GuiSetting(val name: String, val description: String) {
         render(frame)
         val mouseX = frame.mouseX.toDouble()
         val mouseY = frame.mouseY.toDouble()
-        if (isOver(mouseX, mouseY)) frame.screen.hoverTooltip(this, tooltipAt(mouseX, mouseY))
+        if (isOver(mouseX, mouseY)) frame.screen.hoverTooltip(this, tooltipAt(mouseX, mouseY).let { if (it.isEmpty()) it else CheatMarker.tooltip(cheat, it) })
     }
 
     protected open fun isOver(mouseX: Double, mouseY: Double): Boolean =
@@ -101,6 +105,7 @@ abstract class GuiSetting(val name: String, val description: String) {
 
     protected fun drawLabel(frame: GuiFrame, indent: Int = 0, rowHeight: Int = height, text: String = name) {
         frame.context.text(frame.font, text, x + ClickGuiLayout.PADDING + indent, y + (rowHeight - 8) / 2, ClickGuiColors.TEXT, false)
+        if (cheat) CheatMarker.draw(frame, x + ClickGuiLayout.PADDING + indent + frame.font.width(text), y + (rowHeight - 8) / 2)
     }
 
     /**
@@ -110,7 +115,7 @@ abstract class GuiSetting(val name: String, val description: String) {
     protected fun drawValue(frame: GuiFrame, text: String, right: Int, rowHeight: Int, color: Int) {
         val font = frame.font
         val textWidth = font.width(text)
-        val available = right - (x + ClickGuiLayout.PADDING + font.width(name) + VALUE_GAP)
+        val available = right - (x + ClickGuiLayout.PADDING + font.width(name) + (if (cheat) CheatMarker.width(font) else 0) + VALUE_GAP)
         if (textWidth <= available) {
             frame.context.text(font, text, right - textWidth, y + (rowHeight - 8) / 2, color, false)
             return
@@ -175,7 +180,8 @@ class ToggleSetting(
 }
 
 /** A whole-number slider, with its value on the label's line and the track beneath. Applied
- * on release rather than every drag step, since applying can mean writing the config file. */
+ * on release rather than every drag step, since applying can mean writing the config file.
+ * Clicking the number swaps it for a box to type one in instead. */
 class SliderSetting(
     name: String,
     description: String,
@@ -187,16 +193,73 @@ class SliderSetting(
 ) : GuiSetting(name, description) {
     override val height: Int = ClickGuiLayout.SLIDER_ROW_HEIGHT
     private var dragValue: Int? = null
+    private var box: EditBox? = null
+    private var editing = false
+    private var valueLeft = 0
 
     private val trackX get() = x + ClickGuiLayout.PADDING
     private val trackWidth get() = width - ClickGuiLayout.PADDING * 2
+    private val labelY get() = y + LABEL_OFFSET
+    private val maxDigits get() = maxOf(min.toString().length, max.toString().length)
+
+    private fun box(font: Font): EditBox = box ?: EditBox(font, 0, 0, 0, BOX_TEXT_HEIGHT, Component.literal(name)).also {
+        it.setBordered(false)
+        it.setMaxLength(maxDigits)
+        it.setResponder { text -> onTyped(it, text) }
+        box = it
+    }
+
+    /** Keeps only what can be part of a number, and applies it as soon as it's a whole one in range. */
+    private fun onTyped(box: EditBox, text: String) {
+        val cleaned = ClickGuiLayout.sliderDigits(text, allowNegative = min < 0)
+        if (cleaned != text) {
+            box.value = cleaned
+            return
+        }
+        val typed = cleaned.toIntOrNull() ?: return
+        if (typed in min..max && typed != getter()) setter(typed)
+    }
+
+    /** Once the box loses focus - Enter, or a click anywhere else - whatever's typed is kept in range. */
+    private fun finishEditing() {
+        editing = false
+        val typed = ClickGuiLayout.typedSliderValue(box?.value.orEmpty(), min, max) ?: return
+        if (typed != getter()) setter(typed)
+    }
+
+    private fun isOverValue(mouseX: Double, mouseY: Double): Boolean =
+        mouseX >= valueLeft - VALUE_HIT_MARGIN && mouseX < trackX + trackWidth + VALUE_HIT_MARGIN &&
+            mouseY >= labelY - VALUE_HIT_MARGIN && mouseY < labelY + 8 + VALUE_HIT_MARGIN
+
+    override fun tooltipAt(mouseX: Double, mouseY: Double): String = "$description\n\nClick the number to type one in."
 
     override fun render(frame: GuiFrame) {
+        if (editing && box?.isFocused != true) finishEditing()
+        box(frame.font)
         val value = dragValue ?: getter()
-        val labelY = y + LABEL_OFFSET
+        val labelY = labelY
+        val right = trackX + trackWidth
         frame.context.text(frame.font, name, trackX, labelY, ClickGuiColors.TEXT, false)
-        val valueText = "$value$suffix"
-        frame.context.text(frame.font, valueText, trackX + trackWidth - frame.font.width(valueText), labelY, ClickGuiColors.TEXT_DIM, false)
+        if (editing) {
+            val box = box(frame.font)
+            val suffixWidth = frame.font.width(suffix)
+            val boxRight = right - suffixWidth
+            val boxLeft = boxRight - frame.font.width("0".repeat(maxDigits + 1)) - BOX_INSET * 2
+            valueLeft = boxLeft
+            frame.context.fill(boxLeft, labelY - BOX_INSET, boxRight, labelY + 8 + BOX_INSET, ClickGuiColors.SURFACE)
+            frame.context.fill(boxLeft, labelY + 8 + BOX_INSET - 1, boxRight, labelY + 8 + BOX_INSET, ClickGuiColors.ACCENT)
+            box.x = boxLeft + BOX_INSET
+            box.y = labelY
+            box.width = boxRight - boxLeft - BOX_INSET * 2
+            box.extractRenderState(frame.context, frame.mouseX, frame.mouseY, 0f)
+            frame.context.text(frame.font, suffix, boxRight, labelY, ClickGuiColors.TEXT_DIM, false)
+        } else {
+            val valueText = "$value$suffix"
+            valueLeft = right - frame.font.width(valueText)
+            val hovered = isOverValue(frame.mouseX.toDouble(), frame.mouseY.toDouble())
+            frame.context.text(frame.font, valueText, valueLeft, labelY, if (hovered) ClickGuiColors.TEXT else ClickGuiColors.TEXT_DIM, false)
+            if (hovered) frame.context.fill(valueLeft, labelY + 9, right, labelY + 10, ClickGuiColors.TEXT)
+        }
 
         val trackY = y + height - TRACK_BOTTOM_OFFSET
         val filled = (trackWidth * ClickGuiLayout.sliderFraction(value, min, max)).toInt()
@@ -209,6 +272,22 @@ class SliderSetting(
 
     override fun mouseClicked(event: MouseButtonEvent, screen: ClickGuiScreen): Boolean {
         if (!isOver(event.x(), event.y()) || !screen.isLeft(event)) return false
+        if (isOverValue(event.x(), event.y())) {
+            val box = box ?: return true
+            if (!editing) {
+                editing = true
+                box.value = getter().toString()
+                box.moveCursorToEnd(false)
+                box.setHighlightPos(0)
+                screen.focusTextBox(box)
+            } else {
+                screen.focusTextBox(box)
+                box.mouseClicked(event, false)
+            }
+            return true
+        }
+        // The label's line, outside the number, does nothing; only the track below it drags.
+        if (event.y() < labelY + 8 + VALUE_HIT_MARGIN) return true
         mouseDragged(event.x(), event.y())
         screen.beginDrag(this)
         return true
@@ -224,6 +303,9 @@ class SliderSetting(
     }
 
     private companion object {
+        const val BOX_TEXT_HEIGHT = 10
+        const val BOX_INSET = 2
+        const val VALUE_HIT_MARGIN = 2
         const val LABEL_OFFSET = 5
         const val TRACK_BOTTOM_OFFSET = 9
         const val TRACK_HEIGHT = 3
@@ -919,4 +1001,25 @@ fun drawChevron(context: GuiGraphicsExtractor, x: Int, y: Int, open: Boolean, co
         context.fill(x + 2, y, x + 3, y + 3, color)
         context.fill(x + 3, y + 1, x + 4, y + 2, color)
     }
+}
+
+/** Marks a setting as against Hypixel's rules - see [CheatMarker]. */
+fun <T : GuiSetting> T.cheat(): T = apply { cheat = true }
+
+/**
+ * The red warning sign after the name of anything against Hypixel's rules, and the line at the top
+ * of its tooltip that says why.
+ */
+object CheatMarker {
+    private const val SIGN = " ⚠"
+    private val COLOR = 0xFFFF5555.toInt()
+    private const val WARNING = "§c⚠ Against Hypixel's rules: you can be banned for using this.§r"
+
+    fun width(font: Font): Int = font.width(SIGN)
+
+    fun draw(frame: GuiFrame, x: Int, y: Int) {
+        frame.context.text(frame.font, SIGN, x, y, COLOR, false)
+    }
+
+    fun tooltip(cheat: Boolean, text: String): String = if (cheat) "$WARNING\n\n$text" else text
 }

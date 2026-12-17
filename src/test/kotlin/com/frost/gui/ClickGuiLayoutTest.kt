@@ -162,4 +162,20 @@ class ClickGuiLayoutTest {
         assertEquals(0.5f, ClickGuiLayout.ease(0.5f))
         assertEquals(1f, ClickGuiLayout.ease(1f))
     }
+
+    @Test
+    fun `a typed slider number keeps only digits, and a minus where the slider goes negative`() {
+        assertEquals("125", ClickGuiLayout.sliderDigits("1a2 5", allowNegative = false))
+        assertEquals("5", ClickGuiLayout.sliderDigits("-5", allowNegative = false))
+        assertEquals("-5", ClickGuiLayout.sliderDigits("-5", allowNegative = true))
+    }
+
+    @Test
+    fun `a typed slider number is kept in range, and nothing typed changes nothing`() {
+        assertEquals(125, ClickGuiLayout.typedSliderValue("125", 110, 180))
+        assertEquals(110, ClickGuiLayout.typedSliderValue("5", 110, 180))
+        assertEquals(180, ClickGuiLayout.typedSliderValue("99999999999", 110, 180))
+        assertEquals(null, ClickGuiLayout.typedSliderValue("", 110, 180))
+        assertEquals(null, ClickGuiLayout.typedSliderValue("-", -10, 10))
+    }
 }
