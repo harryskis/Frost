@@ -7,6 +7,8 @@ import com.frost.dungeon.FunnyMapSnapshot
 import com.frost.dungeon.GridPos
 import com.frost.dungeon.MapCheckmark
 import com.frost.dungeon.MapGap
+import com.frost.dungeon.MapInfoData
+import com.frost.dungeon.MapInfoRules
 import com.frost.dungeon.MapStyle
 import com.frost.dungeon.RoomDatabase
 
@@ -14,6 +16,7 @@ import com.frost.dungeon.RoomDatabase
 data class MapPaintOptions(
     val bloodRushPath: Boolean = false,
     val totalSecrets: Boolean = false,
+    val mapInfoPuzzles: Boolean = true,
     val limitRoomNames: Boolean = true,
     val textSize: Float = 1f,
     val hiddenNameTypes: Set<String> = emptySet(),
@@ -54,20 +57,26 @@ enum class NaRoomText(val label: String) {
  * Kept free of Minecraft types, so it can be drawn onto an image in the tests.
  */
 object MapPainter {
-    const val SECRETS_LINE_HEIGHT = 11
+    const val INFO_LINE_HEIGHT = 10
+    private const val INFO_EDGE = 2
 
-    /** The map's height in [style]'s own pixels, including the secrets line under it if it's on. */
-    fun height(style: MapStyle, options: MapPaintOptions): Int =
-        style.geometry.size + if (options.totalSecrets) SECRETS_LINE_HEIGHT else 0
+    /** The Map Info's height under the map: two lines, or three with the puzzles line. */
+    fun infoHeight(options: MapPaintOptions): Int =
+        if (!options.totalSecrets) 0 else (if (options.mapInfoPuzzles) 3 else 2) * INFO_LINE_HEIGHT + INFO_EDGE
 
-    fun paint(canvas: MapCanvas, style: MapStyle, map: FunnyMapSnapshot, options: MapPaintOptions) {
-        val painter = when (style) {
-            MapStyle.FROST -> FrostPainter
-            MapStyle.NA -> NaPainter
-            MapStyle.ODIN -> OdinPainter
-            MapStyle.LCM -> LcmPainter
-        }
-        painter.paint(canvas, map, options)
+    /** The map's height in [style]'s own pixels, including the Map Info under it if it's on. */
+    fun height(style: MapStyle, options: MapPaintOptions): Int = style.geometry.size + infoHeight(options)
+
+    fun paint(canvas: MapCanvas, style: MapStyle, map: FunnyMapSnapshot, options: MapPaintOptions) = painter(style).paint(canvas, map, options)
+
+    /** Just the Map Info, on its own, with its top-left corner at the origin - in game it's placed apart from the map. */
+    fun paintInfo(canvas: MapCanvas, style: MapStyle, info: MapInfoData?, options: MapPaintOptions) = painter(style).drawMapInfo(canvas, info, options, 0)
+
+    private fun painter(style: MapStyle): StylePainter = when (style) {
+        MapStyle.FROST -> FrostPainter
+        MapStyle.NA -> NaPainter
+        MapStyle.ODIN -> OdinPainter
+        MapStyle.LCM -> LcmPainter
     }
 }
 
@@ -137,7 +146,7 @@ internal abstract class StylePainter(val style: MapStyle) {
         if (crowns && options.princeIconCenter) drawCrowns(canvas, map, options)
         drawLabels(canvas, map, options, hints.keys)
         if (crowns && !options.princeIconCenter) drawCrowns(canvas, map, options)
-        if (options.totalSecrets) drawSecretsLine(canvas, map, options)
+        if (options.totalSecrets) drawMapInfo(canvas, map.mapInfo, options, geometry.size)
     }
 
     /** A crown on every room on the map a prince can be in: in its top-left corner, or centered
@@ -248,14 +257,26 @@ internal abstract class StylePainter(val style: MapStyle) {
         }
     }
 
-    /** The team's secrets out of the dungeon's total, just below the map on its own background. */
-    private fun drawSecretsLine(canvas: MapCanvas, map: FunnyMapSnapshot, options: MapPaintOptions) {
-        val top = geometry.size
-        canvas.fill(0, top, geometry.size, top + MapPainter.SECRETS_LINE_HEIGHT, backgroundColor(options))
-        val total = map.totalSecrets
-        val allFound = total != null && total.exact && map.teamSecrets >= total.count
-        val text = "Secrets: ${map.teamSecrets}/${total?.label ?: "?"}"
-        canvas.centeredText(text, (geometry.size / 2).toFloat(), (top + SECRETS_LINE_INSET).toFloat(), 1f, if (allFound) TEXT_DONE else TEXT_PENDING)
+    /**
+     * The Map Info just below the map, on its own background: each line's text to the left and
+     * to the right, like Odin's Map Info. It's all shrunk together if a line won't fit across.
+     */
+    fun drawMapInfo(canvas: MapCanvas, info: MapInfoData?, options: MapPaintOptions, top: Int) {
+        val size = geometry.size
+        canvas.fill(0, top, size, top + MapPainter.infoHeight(options), backgroundColor(options))
+        if (info == null) return
+        val lines = MapInfoRules.lines(info, options.mapInfoPuzzles)
+        val widest = lines.maxOf { (left, right) -> canvas.textWidth(left) + if (right.isEmpty()) 0 else INFO_GAP + canvas.textWidth(right) }
+        val scale = ((size - INFO_PADDING * 2).toFloat() / widest).coerceAtMost(1f)
+        lines.forEachIndexed { index, (left, right) ->
+            val lineTop = (top + SECRETS_LINE_INSET + index * MapPainter.INFO_LINE_HEIGHT).toFloat()
+            val leftWidth = canvas.textWidth(left) * scale
+            canvas.centeredText(left, INFO_PADDING + leftWidth / 2, lineTop, scale, TEXT_INFO)
+            if (right.isNotEmpty()) {
+                val rightWidth = canvas.textWidth(right) * scale
+                canvas.centeredText(right, size - INFO_PADDING - rightWidth / 2, lineTop, scale, TEXT_INFO)
+            }
+        }
     }
 
     /** Where to center a room's label, in map pixels - see [FunnyMapLayout.labelCenter]. */
@@ -297,6 +318,9 @@ internal abstract class StylePainter(val style: MapStyle) {
         val TEXT_PENDING = 0xFFD3D3D3.toInt()
         val TEXT_DONE = 0xFF90EE90.toInt()
         const val SECRETS_LINE_INSET = 2
+        val TEXT_INFO = 0xFFFFFFFF.toInt()
+        const val INFO_PADDING = 2
+        const val INFO_GAP = 8
         const val BLACK = 0xFF000000.toInt()
         const val WHITE = 0xFFFFFFFF.toInt()
 

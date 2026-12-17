@@ -82,6 +82,14 @@ object TabListParser {
 
     fun parseSecretsPercent(line: String): Double? = SECRETS_PERCENT.find(line.trim())?.groupValues?.get(1)?.toDoubleOrNull()
 
+    // " Crypts: 3" and " Completed Rooms: 12", under Dungeon Stats.
+    private val CRYPTS = Regex("^Crypts: (\\d+)$")
+    private val COMPLETED_ROOMS = Regex("^Completed Rooms: (\\d+)$")
+
+    fun parseCrypts(line: String): Int? = CRYPTS.find(line.trim())?.groupValues?.get(1)?.toIntOrNull()
+
+    fun parseCompletedRooms(line: String): Int? = COMPLETED_ROOMS.find(line.trim())?.groupValues?.get(1)?.toIntOrNull()
+
     /** Single-letter abbreviation for a dungeon class name, e.g. "Healer" -> 'H'. */
     fun classLetter(className: String): Char? = when (className) {
         "Healer" -> 'H'

@@ -6,7 +6,10 @@ import com.frost.dungeon.FunnyMapSnapshot
 import com.frost.dungeon.GridPos
 import com.frost.dungeon.MapCheckmark
 import com.frost.dungeon.MapGap
+import com.frost.dungeon.MapInfoData
+import com.frost.dungeon.PuzzleSlot
 import com.frost.dungeon.RoomDatabase
+import com.frost.parsing.PuzzleStatus
 
 /**
  * A whole 6x6 dungeon partway through a run, with every room shape and type, a failed puzzle,
@@ -114,7 +117,20 @@ object PreviewDungeon {
         foundSecrets,
         FunnyMapLayout.bloodRushPath(rooms, doors),
         teamSecrets = 19,
-        totalSecrets = FunnyMapLayout.totalSecrets(19, 31.1),
+        mapInfo = MapInfoData(
+            foundSecrets = 19,
+            secretsUntil300 = 18,
+            totalSecrets = 61,
+            totalCertain = false,
+            score = 241,
+            mimic = false,
+            prince = true,
+            bats = 2,
+            crypts = 4,
+            deaths = 1,
+            floorNumber = 7,
+            puzzles = listOf(PuzzleSlot("BLZ", PuzzleStatus.COMPLETED), PuzzleSlot("CRB"), PuzzleSlot(null)),
+        ),
     )
 
     /** What a player without the world scan would know. */

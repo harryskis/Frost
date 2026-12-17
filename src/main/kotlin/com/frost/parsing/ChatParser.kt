@@ -68,48 +68,71 @@ object ChatParser {
     }
 }
 
-/** Prince kills: Hypixel's own line, seen by whoever lands the kill, and the party messages the
- * common mods send for everyone else - matched whole, the way Odin and NoammAddons do, so ordinary
- * chat that happens to mention a prince doesn't count. */
-object PrinceKill {
-    private const val HYPIXEL_LINE = "A Prince falls. +1 Bonus Score"
-    private val PARTY_MESSAGE = Regex("^Party > (?:\\[[^]]+] )*\\w{1,16}: (.+)$")
-    private val MOD_MESSAGES = setOf(
-        "prince killed", "prince killed!", "prince slain", "prince dead", "prince dead!", "\$skytils-dungeon-score-prince\$",
+/** A party member saying in party chat that the Mimic, a prince or a bat is dead, the way players
+ * and their mods announce it: "Prince Killed!", "prince done", "[Odin] Mimic Dead!", Skytils'
+ * "$SKYTILS-DUNGEON-SCORE-MIMIC$". The whole message has to be just that - a thing and what
+ * happened to it - so ordinary chat that happens to mention a prince doesn't count, and neither
+ * does a question like "mimic dead?". */
+object PartyKillAnnouncement {
+    // The name can have a symbol after it, like an ironman's ♲.
+    private val PARTY_MESSAGE = Regex("^Party > (?:\\[[^]]+] )*(\\w{1,16})(?: [^\\w\\s:]{1,2})?: (.+)$")
+    private val LEADING_TAG = Regex("^(?:\\[[^]]*]|\\([^)]*\\))\\s*")
+    private val TRAILING_PUNCTUATION = Regex("[!.]+$")
+    private val SPACES = Regex("\\s+")
+    private val VERBS = setOf(
+        "killed", "dead", "slain", "done", "down", "destroyed", "obliterated", "exorcised", "annihilated", "annhilated", "defeated",
     )
 
-    fun isKill(rawText: String): Boolean = isOwnKill(rawText) || partySays(rawText, MOD_MESSAGES)
-
-    /** Hypixel's own line, which only the player who killed the prince sees. */
-    fun isOwnKill(rawText: String): Boolean = rawText.trim() == HYPIXEL_LINE
-
-    /** Whether [rawText] is a party message saying exactly one of [messages], in any case. */
-    fun partySays(rawText: String, messages: Set<String>): Boolean {
-        val said = PARTY_MESSAGE.find(rawText.trim())?.groupValues?.get(1) ?: return false
-        return said.trim().lowercase() in messages
+    /** Who announced one of [things] dying in [rawText], or null if it isn't that. */
+    fun announcer(rawText: String, things: Set<String>): String? {
+        val match = PARTY_MESSAGE.find(rawText.trim()) ?: return null
+        val said = match.groupValues[2].trim().lowercase().replace(LEADING_TAG, "").replace(TRAILING_PUNCTUATION, "").replace(SPACES, " ")
+        val announced = things.any { said == "\$skytils-dungeon-score-$it\$" } ||
+            said.split(" ").let { it.size == 2 && it[0] in things && it[1] in VERBS }
+        return match.groupValues[1].takeIf { announced }
     }
 }
 
+/** Prince kills: Hypixel's own line, seen by whoever lands the kill, and what the party says. */
+object PrinceKill {
+    private const val HYPIXEL_LINE = "A Prince falls. +1 Bonus Score"
+
+    fun isKill(rawText: String): Boolean = isOwnKill(rawText) || PartyKillAnnouncement.announcer(rawText, setOf("prince")) != null
+
+    /** Hypixel's own line, which only the player who killed the prince sees. */
+    fun isOwnKill(rawText: String): Boolean = rawText.trim() == HYPIXEL_LINE
+}
+
 /** Mimic kills. The Mimic has no chat line of its own when it dies, so [com.frost.dungeon.Mimic]
- * spots its death in the world; this is the charm message for killing it with a charm, and the
- * party messages other mods send, from NoammAddons' list. */
+ * spots its death in the world; this is the charm message for killing it with a charm, and what
+ * the party says - some mods call it the child or Breefing. */
 object MimicKill {
     private val CHARM = Regex("^CHARM You charmed a Mimic and captured (?:\\d+ shards from it|its Shard)\\.$", RegexOption.IGNORE_CASE)
-    private val MOD_MESSAGES = setOf(
-        "mimic killed", "mimic killed!", "mimic slain", "mimic dead", "mimic dead!", "\$skytils-dungeon-score-mimic\$",
-        "child destroyed!", "mimic obliterated!", "mimic exorcised!", "mimic destroyed!", "mimic annhilated!",
-        "breefing killed", "breefing dead",
-    )
+    private val NAMES = setOf("mimic", "child", "breefing")
 
     fun isCharmed(rawText: String): Boolean = CHARM.matches(rawText.trim())
 
     /** A party member - or this player, coming back through party chat - has said the Mimic is dead. */
-    fun isAnnounced(rawText: String): Boolean = PrinceKill.partySays(rawText, MOD_MESSAGES)
+    fun isAnnounced(rawText: String): Boolean = PartyKillAnnouncement.announcer(rawText, NAMES) != null
 }
 
-/** Hypixel's line for killing a bat, which only the player who killed it sees. */
+/** Bat kills: Hypixel's line, which only the player who killed it sees, and what the party says. */
 object BatKill {
     fun isOwnKill(rawText: String): Boolean = rawText.trim() == "A Bat has been slain. +1 Bonus Score"
+
+    /** Who, if anyone, [rawText] is a party member saying they killed a bat. */
+    fun partyKiller(rawText: String): String? = PartyKillAnnouncement.announcer(rawText, setOf("bat"))
+}
+
+/** A party member dying in the dungeon, like " ☠ You were killed by a Lost Adventurer and became a
+ * ghost." - NoammAddons' pattern. Reconnecting has the same sign, so it's left out. */
+object DungeonDeath {
+    private val DEATH = Regex("^☠ (?:You were|\\w+) .+?(?: and became a ghost)?\\.$")
+
+    fun isDeath(rawText: String): Boolean {
+        val text = rawText.trim()
+        return "reconnected" !in text && DEATH.matches(text)
+    }
 }
 
 /** The two keys that open a dungeon's doors. */

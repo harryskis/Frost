@@ -6,6 +6,8 @@ import com.frost.config.MAX_AUTO_CROESUS_DELAY
 import com.frost.config.MAX_AUTO_CROESUS_RANDOM_DELAY
 import com.frost.config.MAX_AUTO_CROESUS_KEY_EXTRA
 import com.frost.config.MIN_AUTO_CROESUS_DELAY
+import com.frost.config.MAX_LEAP_MENU_SCALE
+import com.frost.config.MIN_LEAP_MENU_SCALE
 import com.frost.config.MIN_AUTO_CROESUS_RANDOM_DELAY
 import com.frost.config.BLOOD_MESSAGE_MAX_LENGTH
 import com.frost.config.DEFAULT_BLOOD_DONE_COLOR
@@ -41,6 +43,7 @@ import com.frost.dungeon.BloodTimer
 import com.frost.dungeon.Instaclear
 import com.frost.dungeon.KeyPickup
 import com.frost.dungeon.LeapFixRules
+import com.frost.dungeon.LeapMenuRules
 import com.frost.qol.ChatPing
 import com.frost.qol.ChatRegex
 import com.frost.parsing.DungeonKey
@@ -339,7 +342,7 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
             "Gameplay",
             listOf(
                 aimAssistFeature().cheat(),
-                leapFixFeature().cheat(),
+                leapMenuFeature(),
                 etherwarpContainerFixFeature(),
                 m5AutoUltFeature().cheat(),
                 autoRefillFeature(),
@@ -558,10 +561,22 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
                     ModConfig::setBloodRushPathEnabled,
                 ),
                 ToggleSetting(
-                    "Total Secrets",
-                    "A line under the map showing the team's secrets out of the dungeon's total, worked out from the tab list. A ~ means it could still be off by one or two.",
+                    "Map Info",
+                    "Lines under the map, like Odin's Map Info.\n\nSecrets: found (red), still needed for 300 score (yellow) and the dungeon's total (blue). A ? after the total means only part of the dungeon is on the map so far. Then the score, worked out the way NoammAddons does.\n\nBonus: Mimic, Prince, Bats (one per player who kills one) and Crypts, green once they're done. Then deaths.",
                     ModConfig::isTotalSecretsEnabled,
                     ModConfig::setTotalSecretsEnabled,
+                ),
+                ToggleSetting(
+                    "Puzzles Line",
+                    "A third Map Info line with the dungeon's puzzles, red until they're done and green after. In Legit, each puzzle is ??? until it's been found.",
+                    ModConfig::isMapInfoPuzzlesEnabled,
+                    ModConfig::setMapInfoPuzzlesEnabled,
+                ),
+                ToggleSetting(
+                    "300 Score Portal",
+                    "Lights the blood room's portal to the boss up in Frost blue the moment the run reaches 300 score, going by the Map Info's score.",
+                    ModConfig::isBossPortalEnabled,
+                    ModConfig::setBossPortalEnabled,
                 ),
                 ToggleSetting(
                     "Use NA Websocket",
@@ -1225,21 +1240,37 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
         ),
     )
 
-    private fun leapFixFeature() = GuiFeature(
-        "Leap Fix",
-        "After a spirit leap, faces you the way the player you leaped to was facing when you clicked them - turned as you arrive, like RSM's Rotate Fix.",
-        ModConfig::isLeapFixEnabled,
-        ModConfig::setLeapFixEnabled,
+    private fun leapMenuFeature() = GuiFeature(
+        "Leap Menu",
+        "Shows the Spirit Leap and Infinileap menus as a 2x2 grid of your teammates, like NoammAddons'. Click one, or press 1 to 4, to leap to them.\n\nFixes the class bug: Frost remembers everyone's class for your party, so when Hypixel swaps classes around before a run, nobody moves. A class only changes when that player picks a new one (\"Steve selected the Mage Class!\"). When someone leaves, whoever joins next takes their class. See them with /ft classes, or fix one with /ft class <name> <class>.",
+        ModConfig::isLeapMenuEnabled,
+        ModConfig::setLeapMenuEnabled,
         listOf(
+            SelectorSetting(
+                "Leap Order",
+                "Where everyone goes. A-Z Class: by class, then name. A-Z Name: by name. Odin Sorting: each class has its own corner, set by your own class, like Odin. No Sorting: the order Hypixel has them in.",
+                LeapMenuRules.Sort.entries.map { it.label },
+                ModConfig::getLeapMenuSort,
+                ModConfig::setLeapMenuSort,
+            ),
+            SliderSetting("Menu Scale", "How big the leap menu is.", MIN_LEAP_MENU_SCALE, MAX_LEAP_MENU_SCALE, "%", ModConfig::getLeapMenuScale, ModConfig::setLeapMenuScale),
+            ToggleSetting("Leap Keybinds", "Press 1, 2, 3 or 4 to leap to the player in that spot: top left, top right, bottom left, bottom right.", ModConfig::isLeapMenuKeysEnabled, ModConfig::setLeapMenuKeysEnabled),
+            ToggleSetting("Announce Leap", "Says \"Leaping to <name>!\" in party chat when you leap.", ModConfig::isLeapAnnounceEnabled, ModConfig::setLeapAnnounceEnabled),
+            ToggleSetting(
+                "Leap Fix",
+                "After a spirit leap, faces you the way the player you leaped to was facing when you clicked them - turned as you arrive, like RSM's Rotate Fix. Works from Hypixel's own leap menu too.",
+                ModConfig::isLeapFixEnabled,
+                ModConfig::setLeapFixEnabled,
+            ).cheat(),
             SliderSetting(
-                "Timeout",
+                "Leap Fix Timeout",
                 "How long after clicking a player the leap may take to arrive and still turn you, in ticks (20 a second).",
                 LeapFixRules.MIN_TIMEOUT_TICKS,
                 LeapFixRules.MAX_TIMEOUT_TICKS,
                 " ticks",
                 ModConfig::getLeapFixTimeout,
                 ModConfig::setLeapFixTimeout,
-            ),
+            ).cheat(),
         ),
     )
 

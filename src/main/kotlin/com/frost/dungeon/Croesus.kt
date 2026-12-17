@@ -4,6 +4,7 @@ import com.frost.Frost
 import com.frost.config.ModConfig
 import com.frost.gui.BigAlert
 import com.frost.gui.CroesusHudMoveScreen
+import com.frost.gui.HudEditScreen
 import com.frost.parsing.TabListParser
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry
@@ -11,6 +12,7 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.resources.Identifier
+import kotlin.math.ceil
 
 /**
  * Tracks how many Croesus chests are waiting to be opened. Hypixel only shows the real count in
@@ -84,21 +86,32 @@ object Croesus {
     private fun hudColor() = if (ModConfig.getCroesusChests() >= WARNING_THRESHOLD) WARNING_RED else TEXT
 
     /** Keeps the HUD fully on screen, including after the window or GUI scale shrinks. */
-    fun clampHud(x: Int, y: Int, client: Minecraft): Pair<Int, Int> {
-        val maxX = (client.window.guiScaledWidth - client.font.width(hudText())).coerceAtLeast(0)
-        val maxY = (client.window.guiScaledHeight - client.font.lineHeight).coerceAtLeast(0)
+    fun clampHud(x: Int, y: Int, client: Minecraft, scale: Float = ModConfig.getCroesusHudScale()): Pair<Int, Int> {
+        val (width, height) = hudSize(scale)
+        val maxX = (client.window.guiScaledWidth - width).coerceAtLeast(0)
+        val maxY = (client.window.guiScaledHeight - height).coerceAtLeast(0)
         return x.coerceIn(0, maxX) to y.coerceIn(0, maxY)
     }
 
-    fun drawHudAt(context: GuiGraphicsExtractor, x: Int, y: Int) {
-        context.text(Minecraft.getInstance().font, hudText(), x, y, hudColor())
+    /** How big the HUD is on screen at [scale]. */
+    fun hudSize(scale: Float): Pair<Int, Int> {
+        val font = Minecraft.getInstance().font
+        return ceil(font.width(hudText()) * scale).toInt() to ceil(font.lineHeight * scale).toInt()
+    }
+
+    fun drawHudAt(context: GuiGraphicsExtractor, x: Int, y: Int, scale: Float = ModConfig.getCroesusHudScale()) {
+        context.pose().pushMatrix()
+        context.pose().translate(x.toFloat(), y.toFloat())
+        context.pose().scale(scale, scale)
+        context.text(Minecraft.getInstance().font, hudText(), 0, 0, hudColor())
+        context.pose().popMatrix()
     }
 
     private fun draw(context: GuiGraphicsExtractor) {
         if (!ModConfig.isCroesusEnabled()) return
         val client = Minecraft.getInstance()
         // The move screen draws its own copy at the position being dragged.
-        if (ModConfig.isCroesusHudEnabled() && client.gui.screen() !is CroesusHudMoveScreen) {
+        if (ModConfig.isCroesusHudEnabled() && client.gui.screen() !is CroesusHudMoveScreen && client.gui.screen() !is HudEditScreen) {
             val (x, y) = clampHud(ModConfig.getCroesusHudX(), ModConfig.getCroesusHudY(), client)
             drawHudAt(context, x, y)
         }

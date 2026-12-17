@@ -1,5 +1,6 @@
 package com.frost.dungeon
 
+import com.frost.parsing.PuzzleStatus
 import java.util.PriorityQueue
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -38,8 +39,9 @@ data class FunnyMapSnapshot(
     val foundSecrets: Map<RoomDatabase.RoomInfo, Int> = emptyMap(),
     val bloodRush: BloodRushPath? = null,
     val teamSecrets: Int = 0,
-    val totalSecrets: SecretTotal? = null,
     val princeKilled: Boolean = false,
+    /** The Map Info under the map, when it's on. */
+    val mapInfo: MapInfoData? = null,
 ) {
     fun isCleared(room: RoomDatabase.RoomInfo): Boolean = checkmarks[room]?.isCleared() == true
 
@@ -253,6 +255,20 @@ object FunnyMapLayout {
     fun isMerged(gap: MapGap, rooms: Map<GridPos, RoomDatabase.RoomInfo>): Boolean {
         val room = rooms[gap.tile] ?: return false
         return room == rooms[gap.other]
+    }
+
+    /**
+     * Whether [rooms] is the whole dungeon. Dungeons are joined up by their doors, so it is once
+     * every side of every known room has loaded ([loadedGaps]) and every door out of one leads
+     * into another known room: there's nowhere left for an unseen room to be.
+     */
+    fun allRoomsKnown(rooms: Map<GridPos, RoomDatabase.RoomInfo>, doors: Map<MapGap, DoorKind>, loadedGaps: Set<MapGap>): Boolean {
+        if (rooms.isEmpty()) return false
+        val sidesLoaded = rooms.keys.all { tile ->
+            gapsAround(tile).all { it in loadedGaps || (it.tile in rooms && it.other in rooms) }
+        }
+        if (!sidesLoaded) return false
+        return doors.keys.all { gap -> (gap.tile in rooms) == (gap.other in rooms) }
     }
 
     /** The door to draw in [gap], or null if there isn't one. A door needs a known room on at
@@ -650,6 +666,21 @@ object FunnyMapLayout {
         MapGap(GridPos(3, 0), horizontal = false) to DoorKind.BLOOD,
     )
 
+    private val SAMPLE_INFO = MapInfoData(
+        foundSecrets = 12,
+        secretsUntil300 = 22,
+        totalSecrets = 46,
+        totalCertain = true,
+        score = 254,
+        mimic = true,
+        prince = false,
+        bats = 1,
+        crypts = 3,
+        deaths = 0,
+        floorNumber = 7,
+        puzzles = listOf(PuzzleSlot("TTT", PuzzleStatus.COMPLETED), PuzzleSlot("BLZ"), PuzzleSlot(null)),
+    )
+
     /** The sample, with a run in progress so it shows both opened and unopened rooms. */
     val sample = FunnyMapSnapshot(
         sampleRooms,
@@ -659,6 +690,6 @@ object FunnyMapLayout {
         mapOf(sampleRooms.getValue(GridPos(2, 4)) to 3),
         bloodRushPath(sampleRooms, sampleDoors),
         teamSecrets = 12,
-        totalSecrets = SecretTotal(46, exact = true),
+        mapInfo = SAMPLE_INFO,
     )
 }

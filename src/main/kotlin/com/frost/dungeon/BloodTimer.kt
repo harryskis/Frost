@@ -2,6 +2,7 @@ package com.frost.dungeon
 
 import com.frost.Frost
 import com.frost.config.ModConfig
+import com.frost.gui.HudEditScreen
 import com.frost.gui.TextAlerts
 import com.frost.gui.TextMoveScreen
 import com.frost.parsing.ChatParser
@@ -102,7 +103,7 @@ object BloodTimer {
         if (openedAt == 0L) return
         val client = Minecraft.getInstance()
         // The move screen draws its own copy where it's being dragged.
-        if (client.gui.screen() is TextMoveScreen) return
+        if (client.gui.screen() is TextMoveScreen || client.gui.screen() is HudEditScreen) return
         TextAlerts.drawText(
             context,
             // Held at the Kill Alert's time for the moment between reaching it and the next check.

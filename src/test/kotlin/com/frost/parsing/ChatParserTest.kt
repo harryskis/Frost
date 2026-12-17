@@ -26,6 +26,20 @@ class ChatParserTest {
     }
 
     @Test
+    fun `kill announcements are read loosely, but only on their own`() {
+        assertTrue(PrinceKill.isKill("Party > Steve: Prince Done"))
+        assertTrue(PrinceKill.isKill("Party > [MVP++] Steve: PRINCE DOWN!!"))
+        assertTrue(PrinceKill.isKill("Party > [MVP+] Steve \u2672: [Odin] Prince Killed!"))
+        assertTrue(MimicKill.isAnnounced("Party > Alex: mimic  done."))
+        assertTrue(MimicKill.isAnnounced("Party > Alex: \$SKYTILS-DUNGEON-SCORE-MIMIC\$"))
+        assertEquals("Alex", BatKill.partyKiller("Party > [VIP] Alex: Bat Down!"))
+        assertFalse(PrinceKill.isKill("Party > Steve: prince dead?"))
+        assertFalse(PrinceKill.isKill("Party > Steve: is the prince done"))
+        assertFalse(PrinceKill.isKill("Steve: Prince Killed!"))
+        assertFalse(MimicKill.isAnnounced("Party > Alex: Prince Killed!"))
+    }
+
+    @Test
     fun `only Hypixel's own line is this player's prince kill`() {
         assertTrue(PrinceKill.isOwnKill("A Prince falls. +1 Bonus Score"))
         assertFalse(PrinceKill.isOwnKill("Party > Steve: Prince Killed!"))

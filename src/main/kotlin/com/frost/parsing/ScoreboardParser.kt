@@ -27,4 +27,14 @@ object ScoreboardParser {
     /** Only shows once a run has begun - "Starting in: 0:01" takes its place on the countdown.
      * That's a few seconds ahead of Mort's "Good luck", confirmed against a live run. */
     fun isRunTimerLine(line: String): Boolean = RUN_TIMER.containsMatchIn(line)
+
+    // "Time Elapsed: 1h 02m 07s", with the hours and minutes left off until there are any.
+    private val ELAPSED = Regex("Time Elapsed: (?:(\\d+)h ?)?(?:(\\d+)m ?)?(?:(\\d+)s)?")
+
+    /** The run's time so far, in seconds, from its "Time Elapsed" line. */
+    fun parseSecondsElapsed(line: String): Int? {
+        val match = ELAPSED.find(line) ?: return null
+        val (hours, minutes, seconds) = match.destructured
+        return (hours.toIntOrNull() ?: 0) * 3600 + (minutes.toIntOrNull() ?: 0) * 60 + (seconds.toIntOrNull() ?: 0)
+    }
 }

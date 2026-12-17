@@ -32,6 +32,9 @@ object Mimic {
     private var princeDone = false
     private var level: ClientLevel? = null
 
+    /** Whether the Mimic has died this run, seen here or said by a party member. */
+    val mimicKilled: Boolean get() = mimicDone
+
     fun register() {
         ClientTickEvents.END_CLIENT_TICK.register(::onTick)
         // Hypixel can take the Mimic away the moment it dies, before a tick sees it dying, so

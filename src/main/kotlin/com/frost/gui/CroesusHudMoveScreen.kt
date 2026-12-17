@@ -52,7 +52,7 @@ class CroesusHudMoveScreen(private val parent: Screen?) : Screen(Component.liter
     }
 
     private fun isOverHud(x: Double, y: Double): Boolean =
-        x >= hudX && x < hudX + font.width(Croesus.hudText()) && y >= hudY && y < hudY + font.lineHeight
+        Croesus.hudSize(ModConfig.getCroesusHudScale()).let { (width, height) -> x >= hudX && x < hudX + width && y >= hudY && y < hudY + height }
 
     private fun clampHud() {
         val (x, y) = Croesus.clampHud(hudX, hudY, minecraft)

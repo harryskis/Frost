@@ -8,7 +8,9 @@
     "LocalPlayerAccessor",
     "MinecraftMixin",
     "CameraMixin",
-    "MultiPlayerGameModeMixin"
+    "MultiPlayerGameModeMixin",
+    "ScreenMixin",
+    "AbstractContainerScreenMixin"
   ],
   "injectors": {
     "defaultRequire": 1

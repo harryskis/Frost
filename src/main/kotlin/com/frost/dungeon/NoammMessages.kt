@@ -20,6 +20,15 @@ object NoammMessages {
 
         /** Someone in the party has found [found] secrets in the room [room]. */
         data class Secrets(val room: String, val found: Int) : Message()
+
+        /** A party member's mods saw the Mimic die. */
+        data object MimicKilled : Message()
+
+        /** A party member's mods saw a prince die. */
+        data object PrinceKilled : Message()
+
+        /** The player [uuid] killed a bat. */
+        data class BatKilled(val uuid: String) : Message()
     }
 
     /** [json], one websocket message, as one of Frost's [Message]s - or null for anything else. */
@@ -28,6 +37,9 @@ object NoammMessages {
         return when (string(obj, "type")) {
             "dungeonroom" -> room(obj)
             "dungeondoor" -> door(obj)
+            "dungeonmimic" -> Message.MimicKilled
+            "dungeonprince" -> Message.PrinceKilled
+            "dungeonbat" -> string(obj, "uuid")?.takeIf { it.isNotBlank() }?.let { Message.BatKilled(it) }
             "dungeonroomsecrets" -> {
                 val room = string(obj, "room") ?: return null
                 val found = int(obj, "secrets") ?: return null

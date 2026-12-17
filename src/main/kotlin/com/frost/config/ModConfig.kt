@@ -103,6 +103,7 @@ data class ModConfigData(
     var croesusChests: Int = -1,
     var croesusHudX: Int = 4,
     var croesusHudY: Int = 176,
+    var croesusHudScale: Float = 1f,
     // Auto Croesus - see com.frost.dungeon.AutoCroesus. The delay between clicks in milliseconds,
     // and how far a second chest has to beat a Dungeon Chest Key's price, in thousands of coins.
     var autoCroesusEnabled: Boolean = false,
@@ -155,8 +156,17 @@ data class ModConfigData(
     var fillCompletedRoomTypes: MutableSet<String> = mutableSetOf("BLOOD"),
     var fillCompletedColor: Int = DEFAULT_FILL_COMPLETED_COLOR,
     var mapBackgroundColor: Int = DEFAULT_MAP_BACKGROUND_COLOR,
-    // A line under the map with the team's secrets out of the dungeon's total.
+    // The Map Info under the map: secrets, score, bonus score and deaths. Named for the single
+    // secrets line it replaced, so the setting carries over.
     var totalSecretsEnabled: Boolean = false,
+    // The Map Info's third line, with each puzzle and whether it's done.
+    var mapInfoPuzzlesEnabled: Boolean = true,
+    // 300 Score Portal - see com.frost.dungeon.BossPortal.
+    var bossPortalEnabled: Boolean = true,
+    // Where the Map Info goes. Until it's been placed, it sits just under the map, at the map's size.
+    var mapInfoX: Int = -1,
+    var mapInfoY: Int = -1,
+    var mapInfoScale: Float = 0f,
     // Boxes around starred mobs through walls - see com.frost.dungeon.DungeonEsp. The color is
     // plain RGB, with no alpha byte, as older configs saved it that way - its alpha is separate.
     // Filled boxes rather than just outlines if set.
@@ -196,6 +206,12 @@ data class ModConfigData(
     // Faces the way a spirit leap's target is facing - see com.frost.dungeon.LeapFix.
     var leapFixEnabled: Boolean = false,
     var leapFixTimeout: Int = com.frost.dungeon.LeapFixRules.DEFAULT_TIMEOUT_TICKS,
+    // Leap Menu - see com.frost.dungeon.LeapMenu. leapMenuSort is a LeapMenuRules.Sort index.
+    var leapMenuEnabled: Boolean = true,
+    var leapMenuSort: Int = 0,
+    var leapMenuScale: Int = 100,
+    var leapMenuKeys: Boolean = true,
+    var leapAnnounce: Boolean = false,
     // A box through walls around the fairy room's way out - also com.frost.dungeon.DungeonEsp.
     var fairyDoorEspEnabled: Boolean = false,
     // Marks the starred mobs in the player's current room on Funny Map.
@@ -365,6 +381,13 @@ const val DEFAULT_AIM_ASSIST_STRENGTH = 50
 const val DEFAULT_KEY_NOTIFICATION_X = 0.5f
 const val DEFAULT_KEY_NOTIFICATION_Y = 0.3f
 const val DEFAULT_KEY_NOTIFICATION_SIZE = 250
+const val MIN_LEAP_MENU_SCALE = 50
+const val MAX_LEAP_MENU_SCALE = 200
+
+// How small and big the Croesus count and the Map Info can be made, as a scale.
+const val MIN_HUD_SCALE = 0.5f
+const val MAX_HUD_SCALE = 3f
+
 const val MIN_KEY_NOTIFICATION_SIZE = 50
 const val MAX_KEY_NOTIFICATION_SIZE = 500
 const val DEFAULT_KEY_NOTIFICATION_SECONDS = 2
@@ -629,6 +652,17 @@ object ModConfig {
         save(config)
     }
 
+    fun isLeapMenuEnabled(): Boolean = get().leapMenuEnabled
+    fun setLeapMenuEnabled(enabled: Boolean) = update { it.leapMenuEnabled = enabled }
+    fun getLeapMenuSort(): Int = get().leapMenuSort
+    fun setLeapMenuSort(index: Int) = update { it.leapMenuSort = index }
+    fun getLeapMenuScale(): Int = get().leapMenuScale.coerceIn(MIN_LEAP_MENU_SCALE, MAX_LEAP_MENU_SCALE)
+    fun setLeapMenuScale(percent: Int) = update { it.leapMenuScale = percent }
+    fun isLeapMenuKeysEnabled(): Boolean = get().leapMenuKeys
+    fun setLeapMenuKeysEnabled(enabled: Boolean) = update { it.leapMenuKeys = enabled }
+    fun isLeapAnnounceEnabled(): Boolean = get().leapAnnounce
+    fun setLeapAnnounceEnabled(enabled: Boolean) = update { it.leapAnnounce = enabled }
+
     fun getLeapFixTimeout(): Int =
         get().leapFixTimeout.coerceIn(com.frost.dungeon.LeapFixRules.MIN_TIMEOUT_TICKS, com.frost.dungeon.LeapFixRules.MAX_TIMEOUT_TICKS)
     fun setLeapFixTimeout(ticks: Int) = update { it.leapFixTimeout = ticks }
@@ -704,6 +738,22 @@ object ModConfig {
         if (filled) config.fillCompletedRoomTypes.add(roomType) else config.fillCompletedRoomTypes.remove(roomType)
         save(config)
     }
+
+    /** Null until the Map Info's been placed on its own, when it follows the map. */
+    fun getMapInfoPlacement(): Triple<Int, Int, Float>? = get().takeIf { it.mapInfoX >= 0 }?.let {
+        Triple(it.mapInfoX, it.mapInfoY, it.mapInfoScale.coerceIn(MIN_HUD_SCALE, MAX_HUD_SCALE))
+    }
+    fun setMapInfoPlacement(x: Int, y: Int, scale: Float) = update {
+        it.mapInfoX = x
+        it.mapInfoY = y
+        it.mapInfoScale = scale
+    }
+
+    fun isMapInfoPuzzlesEnabled(): Boolean = get().mapInfoPuzzlesEnabled
+    fun setMapInfoPuzzlesEnabled(enabled: Boolean) = update { it.mapInfoPuzzlesEnabled = enabled }
+
+    fun isBossPortalEnabled(): Boolean = get().bossPortalEnabled
+    fun setBossPortalEnabled(enabled: Boolean) = update { it.bossPortalEnabled = enabled }
 
     fun isTotalSecretsEnabled(): Boolean = get().totalSecretsEnabled
     fun setTotalSecretsEnabled(enabled: Boolean) {
@@ -1103,6 +1153,9 @@ object ModConfig {
         config.croesusChests = count
         save(config)
     }
+
+    fun getCroesusHudScale(): Float = get().croesusHudScale.coerceIn(MIN_HUD_SCALE, MAX_HUD_SCALE)
+    fun setCroesusHudScale(scale: Float) = update { it.croesusHudScale = scale }
 
     fun getCroesusHudX(): Int = get().croesusHudX
     fun getCroesusHudY(): Int = get().croesusHudY

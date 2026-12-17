@@ -37,7 +37,7 @@ class MapPreviewTest {
     @Test
     fun `draws every style in every mode`() {
         val cellWidth = MapStyle.FROST.geometry.size * pixel + margin
-        val cellHeight = (MapStyle.FROST.geometry.size + MapPainter.SECRETS_LINE_HEIGHT) * pixel + margin
+        val cellHeight = (MapStyle.FROST.geometry.size + MapPainter.infoHeight(MapPaintOptions(totalSecrets = true))) * pixel + margin
         val image = BufferedImage(
             rowLabelWidth + MapStyle.entries.size * cellWidth + margin,
             headerHeight + rows.size * cellHeight + margin,

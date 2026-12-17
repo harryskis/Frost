@@ -6,6 +6,7 @@ import com.frost.dungeon.FunnyMap
 import com.frost.dungeon.FunnyMapLayout
 import com.frost.dungeon.FunnyMapSnapshot
 import com.frost.dungeon.HeadLook
+import com.frost.dungeon.MapInfoData
 import com.frost.dungeon.MapGeometry
 import com.frost.dungeon.MapStyle
 import com.frost.gui.map.GuiMapCanvas
@@ -51,6 +52,7 @@ object FunnyMapRenderer {
     fun options(): MapPaintOptions = MapPaintOptions(
         bloodRushPath = ModConfig.isBloodRushPathEnabled(),
         totalSecrets = ModConfig.isTotalSecretsEnabled(),
+        mapInfoPuzzles = ModConfig.isMapInfoPuzzlesEnabled(),
         limitRoomNames = ModConfig.isLimitRoomNamesEnabled(),
         textSize = ModConfig.getFunnyMapTextSize() / PERCENT,
         hiddenNameTypes = FunnyMapLayout.SPECIAL_ROOM_TYPES.map { it.second }.filterNot(ModConfig::isRoomNameShown).toSet(),
@@ -69,8 +71,34 @@ object FunnyMapRenderer {
     /** The map's on-screen width at [scale]. */
     fun scaledSize(scale: Float): Int = ceil(style().geometry.size * scale).toInt()
 
-    /** The on-screen height at [scale], which includes the secrets line under the map if it's on. */
-    fun scaledHeight(scale: Float): Int = ceil(MapPainter.height(style(), options()) * scale).toInt()
+    /** The on-screen height at [scale]. The Map Info is placed apart from it, so it's just the map. */
+    fun scaledHeight(scale: Float): Int = scaledSize(scale)
+
+    /** The Map Info's on-screen width and height at [scale]: as wide as the map at that size. */
+    fun infoSize(scale: Float): Pair<Int, Int> =
+        scaledSize(scale) to ceil(MapPainter.infoHeight(options().copy(totalSecrets = true)) * scale).toInt()
+
+    /** Where the Map Info goes, kept on screen: where it's been placed, or else just under the map. */
+    fun infoPlacement(client: Minecraft): Triple<Int, Int, Float> {
+        val (x, y, scale) = ModConfig.getMapInfoPlacement() ?: run {
+            val mapScale = ModConfig.getFunnyMapScale()
+            val (mapX, mapY) = clampToScreen(ModConfig.getFunnyMapX(), ModConfig.getFunnyMapY(), mapScale, client)
+            Triple(mapX, mapY + scaledHeight(mapScale), mapScale)
+        }
+        val (clampedX, clampedY) = clampInfo(x, y, scale, client)
+        return Triple(clampedX, clampedY, scale)
+    }
+
+    fun clampInfo(x: Int, y: Int, scale: Float, client: Minecraft): Pair<Int, Int> {
+        val (width, height) = infoSize(scale)
+        val maxX = (client.window.guiScaledWidth - width).coerceAtLeast(0)
+        val maxY = (client.window.guiScaledHeight - height).coerceAtLeast(0)
+        return x.coerceIn(0, maxX) to y.coerceIn(0, maxY)
+    }
+
+    fun drawInfo(context: GuiGraphicsExtractor, font: Font, x: Int, y: Int, scale: Float, info: MapInfoData?) {
+        inMapSpace(context, x, y, scale) { MapPainter.paintInfo(GuiMapCanvas(context, font), style(), info, options().copy(totalSecrets = true)) }
+    }
 
     /** Keeps the map fully on screen, including after the window or GUI scale shrinks. */
     fun clampToScreen(x: Int, y: Int, scale: Float, client: Minecraft): Pair<Int, Int> {
@@ -88,7 +116,7 @@ object FunnyMapRenderer {
     }
 
     fun draw(context: GuiGraphicsExtractor, font: Font, x: Int, y: Int, scale: Float, map: FunnyMapSnapshot) {
-        inMapSpace(context, x, y, scale) { MapPainter.paint(GuiMapCanvas(context, font), style(), map, options()) }
+        inMapSpace(context, x, y, scale) { MapPainter.paint(GuiMapCanvas(context, font), style(), map, options().copy(totalSecrets = false)) }
     }
 
     /** A small gold square at each of [mobs]' world (x, z), outlined so it shows on any room color. */

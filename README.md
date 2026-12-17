@@ -79,7 +79,12 @@ Any on-screen text Frost draws can be moved, resized and recolored from that fea
   - Choose **Top Left** or **Center** and set the **Crown Size**.
   - **Hide on Kill** clears the crowns once a prince dies.
 - **Blood Rush Path**: a line showing the way to the blood door until it opens.
-- **Total Secrets**: your team's secrets out of the dungeon's total, under the map.
+- **Map Info**: lines under the map, like Odin's Map Info. Move it apart from the map with `/ft edithud`.
+  - **Secrets: x - y - z**: found (red), still needed for 300 score (yellow), and the dungeon's total (blue). A **?** after the total means only some of the dungeon's rooms are on the map so far. It goes once the tab list's percent confirms the total, or every room is on the map.
+  - **Score**, worked out the way NoammAddons does.
+  - **Bonus: M | P | xB | xC**: Mimic (floors 6 and 7), Prince, Bats (one per player who kills one) and Crypts (up to 5), green once done. Then **Deaths**.
+  - **Puzzles Line** (toggle): each puzzle's short name, red until done and green after. In Legit, a puzzle is ??? until it's found.
+- **300 Score Portal**: lights the blood room's portal to the boss up in Frost blue the moment the run reaches 300 score, by the Map Info's score.
 - **Limit Room Names** and **Special Room Names**: shrink long names, and hide the names of blood, fairy, entrance, miniboss or trap rooms.
 - **Fill Completed Rooms**, **Filled Room Types**, **Fill Color** and **Background Color**.
 - **Player Head Size** and **Room Text Size**.
@@ -150,7 +155,11 @@ Each alert's message, color, position, size, duration and sound can be changed, 
 ### In the run
 
 - **Aim Assist**: a light, adjustable pull toward Odin's etherwarp waypoints. It only works while you're sneaking with an Aspect of the Void, and needs Odin's Dungeon Waypoints turned on.
-- **Leap Fix**: after a spirit leap, turns you to face where the player you leaped to was looking. Port of RSM's Rotate Fix.
+- **Leap Menu**: shows the Spirit Leap and Infinileap menus as a 2x2 grid of your teammates, like NoammAddons'. Click one, or press 1 to 4, to leap to them.
+  - **Fixes the class bug.** Frost remembers everyone's class for your party, so when Hypixel swaps classes around before a run, nobody moves. A class only changes when that player picks a new one ("Steve selected the Mage Class!"). When someone leaves, whoever joins next takes their class.
+  - **Leap Order**: A-Z Class (the default), A-Z Name, Odin Sorting or No Sorting. Also **Menu Scale**, **Leap Keybinds** and **Announce Leap**.
+  - `/ft classes` lists the classes it remembers. `/ft class <name> <class>` fixes one, and `/ft class reset` forgets them all.
+  - **Leap Fix** (Cheat mode): after a spirit leap, turns you to face where the player you leaped to was looking. Port of RSM's Rotate Fix. It works from Hypixel's own leap menu too.
 - **Glass Doors**: makes the entrance door (and optionally wither doors) see-through on your screen. They still block you and open normally.
 - **Star Mob ESP**: highlights starred mobs through walls, as an outline or a filled box, in your chosen color.
 - **Fairy Door ESP**: highlights the wither door out of the fairy room through walls.
@@ -246,6 +255,9 @@ Every command works as `/frost` or, for short, `/ft`.
 | Command | What it does |
 | --- | --- |
 | `/frost` | Opens the menu. |
+| `/frost edithud` (or `hud`, `gui`) | Move and resize every HUD element that's turned on. Drag one to move it, and hold it and scroll to resize. Hover one to see its name. |
+| `/frost classes` | Lists your party's classes as the Leap Menu remembers them. |
+| `/frost class <name> <class>` | Sets a player's class for the Leap Menu (`reset` forgets them all). |
 | `/frost apikey <key>` | Saves your Hypixel API key. |
 | `/frost lastrun` | Prints the latest run's room breakdown again. |
 | `/frost roomweights` | Opens the room weight editor (`reset` restores the defaults). |

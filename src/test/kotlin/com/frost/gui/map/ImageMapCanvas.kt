@@ -35,7 +35,35 @@ object MinecraftFont {
 
     fun advance(char: Char): Int = if (char == ' ') SPACE_ADVANCE else glyphWidth(char) + 1
 
-    fun width(text: String): Int = text.sumOf { advance(it) }
+    fun width(text: String): Int = colorRuns(text, 0).sumOf { (run, _) -> run.sumOf { advance(it) } }
+
+    private val CODE_COLORS = "0123456789abcdef".toList().zip(
+        listOf(
+            0x000000, 0x0000AA, 0x00AA00, 0x00AAAA, 0xAA0000, 0xAA00AA, 0xFFAA00, 0xAAAAAA,
+            0x555555, 0x5555FF, 0x55FF55, 0x55FFFF, 0xFF5555, 0xFF55FF, 0xFFFF55, 0xFFFFFF,
+        ),
+    ).toMap()
+
+    /** [text] split where its § color codes change the color, as the game's font reads them. */
+    fun colorRuns(text: String, color: Int): List<Pair<String, Int>> {
+        val runs = mutableListOf<Pair<String, Int>>()
+        var current = color
+        val run = StringBuilder()
+        var index = 0
+        while (index < text.length) {
+            if (text[index] == '§' && index + 1 < text.length) {
+                if (run.isNotEmpty()) runs += run.toString() to current
+                run.clear()
+                CODE_COLORS[text[index + 1].lowercaseChar()]?.let { current = (color and 0xFF000000.toInt()) or it }
+                index += 2
+                continue
+            }
+            run.append(text[index])
+            index++
+        }
+        if (run.isNotEmpty()) runs += run.toString() to current
+        return runs
+    }
 
     /** [text]'s lit pixels, as offsets from its top-left corner. */
     fun pixels(text: String): List<Pair<Int, Int>> {
@@ -78,9 +106,12 @@ class ImageMapCanvas(private val graphics: Graphics2D, private val pixel: Int) :
 
     override fun centeredText(text: String, centerX: Float, top: Float, scale: Float, color: Int) {
         // As the game's centeredText(font, text, 0, 0): moved left by half its whole-pixel width.
-        val left = centerX - (MinecraftFont.width(text) / 2) * scale
-        drawText(text, left + scale, top + scale, scale, scaleRgb(color, SHADOW_BRIGHTNESS))
-        drawText(text, left, top, scale, color)
+        var left = centerX - (MinecraftFont.width(text) / 2) * scale
+        for ((run, runColor) in MinecraftFont.colorRuns(text, color)) {
+            drawText(run, left + scale, top + scale, scale, scaleRgb(runColor, SHADOW_BRIGHTNESS))
+            drawText(run, left, top, scale, runColor)
+            left += MinecraftFont.width(run) * scale
+        }
     }
 
     private fun drawText(text: String, left: Float, top: Float, scale: Float, color: Int) {

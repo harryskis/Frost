@@ -5,9 +5,11 @@ import com.frost.config.ModConfig
 import com.frost.dungeon.AimAssist
 import com.frost.dungeon.AutoCroesus
 import com.frost.dungeon.BloodRushAlert
+import com.frost.dungeon.MapInfo
 import com.frost.dungeon.Croesus
 import com.frost.dungeon.DecorationPlayerMatcher
 import com.frost.dungeon.DungeonFloor
+import com.frost.dungeon.BossPortal
 import com.frost.dungeon.DungeonEsp
 import com.frost.dungeon.DungeonGrid
 import com.frost.dungeon.FunnyMap
@@ -34,6 +36,9 @@ import com.frost.dungeon.RoomGrid
 import com.frost.dungeon.RoomType
 import com.frost.dungeon.WorldRoomScanner
 import com.frost.gui.ClickGuiScreen
+import com.frost.gui.HudEditScreen
+import com.frost.party.PartyClassRules
+import com.frost.party.PartyClasses
 import com.frost.gui.TextAlerts
 import com.frost.qol.ChatRegex
 import com.frost.gui.OnboardingFlow
@@ -208,10 +213,12 @@ object Frost : ClientModInitializer {
         ItemTooltipCallback.EVENT.register { stack, _, _, lines -> addDyedLeatherHexTooltip(stack, lines) }
         AimAssist.register()
         FunnyMap.register()
+        MapInfo.register()
         GlassDoors.register()
         Croesus.register()
         AutoCroesus.register()
         DungeonEsp.register()
+        BossPortal.register()
         BloodRushAlert.register()
         M5AutoUlt.register()
         LeapFix.register()
@@ -279,6 +286,20 @@ object Frost : ClientModInitializer {
         }
     }
 
+    /** /ft edithud, hud and gui all open the HUD editor - next tick, for the same chat-close race as /frost. */
+    private fun openHudEditor(name: String): LiteralArgumentBuilder<FabricClientCommandSource> =
+        ClientCommands.literal(name).executes {
+            val client = Minecraft.getInstance()
+            client.execute {
+                try {
+                    client.gui.setScreen(HudEditScreen(null))
+                } catch (e: Exception) {
+                    logger.error("Failed to open the HUD editor", e)
+                }
+            }
+            1
+        }
+
     private fun frostCommand(name: String): LiteralArgumentBuilder<FabricClientCommandSource> =
         ClientCommands.literal(name)
             .executes {
@@ -323,6 +344,44 @@ object Frost : ClientModInitializer {
                         showLastRunBreakdown()
                         1
                     },
+            )
+            .then(openHudEditor("edithud"))
+            .then(openHudEditor("hud"))
+            .then(openHudEditor("gui"))
+            .then(
+                ClientCommands.literal("classes").executes {
+                    showPartyClasses()
+                    1
+                },
+            )
+            .then(
+                ClientCommands.literal("class")
+                    .then(
+                        ClientCommands.literal("reset").executes {
+                            PartyClasses.reset()
+                            localMessage("§aForgot everyone's class. The tab list fills them back in next run.")
+                            1
+                        },
+                    )
+                    .then(
+                        ClientCommands.argument("name", StringArgumentType.word())
+                            .then(
+                                ClientCommands.argument("class", StringArgumentType.word())
+                                    .suggests { _, builder -> SharedSuggestionProvider.suggest(PartyClassRules.CLASSES, builder) }
+                                    .executes { ctx ->
+                                        val name = StringArgumentType.getString(ctx, "name")
+                                        val typed = StringArgumentType.getString(ctx, "class")
+                                        val dungeonClass = PartyClassRules.CLASSES.firstOrNull { it.equals(typed, ignoreCase = true) }
+                                        if (dungeonClass == null) {
+                                            localMessage("§cNo class called $typed. Pick one of ${PartyClassRules.CLASSES.joinToString(", ")}.")
+                                        } else {
+                                            PartyClasses.set(name, dungeonClass)
+                                            localMessage("§a$name is now $dungeonClass in the Leap Menu.")
+                                        }
+                                        1
+                                    },
+                            ),
+                    ),
             )
             .then(
                 ClientCommands.literal("roomweights")
@@ -578,6 +637,8 @@ object Frost : ClientModInitializer {
         if (ChatParser.isRunSummaryMessage(text) && FunnyMap.inCatacombs) Croesus.onRunComplete()
         if (ChatParser.isBloodDoorOpenedMessage(text) && FunnyMap.inCatacombs) FunnyMap.onBloodDoorOpened()
         Mimic.onChat(text)
+        PartyClasses.onChat(text)
+        MapInfo.onChat(text)
         PuzzleDone.onChat(text)
         AutoRefill.onChat(text)
         ChatPing.onChat(text)
@@ -815,6 +876,7 @@ object Frost : ClientModInitializer {
         }
 
         FunnyMap.inCatacombs = lines.any { ScoreboardParser.parseFloor(it) != null }
+        MapInfo.onScoreboard(lines)
         if (FunnyMap.inCatacombs && lines.any(ScoreboardParser::isRunTimerLine)) BloodRushAlert.onRunStarted()
 
         // Dump the raw sidebar every ~5s while active - useful if the real format still
@@ -852,6 +914,7 @@ object Frost : ClientModInitializer {
     private fun pollTabList(entries: Collection<PlayerInfo>) {
         val lines = entries.sortedWith(TAB_LIST_ORDER).mapNotNull { entry -> entry.tabListDisplayName?.string?.let(TextUtils::stripFormatting) }
         FunnyMap.onTabList(lines)
+        MapInfo.onTabList(lines)
         Croesus.onTabList(lines)
         M5AutoUlt.onTabList(lines)
 
@@ -1095,6 +1158,17 @@ object Frost : ClientModInitializer {
         // in the window after the boss dies). getString() strips the hover tooltip.
         logger.info("Room breakdown: ${lines.joinToString(" | ") { it.string }}")
         lastRunBreakdownLines = lines
+    }
+
+    /** /ft classes - the party's classes as the Leap Menu remembers them. */
+    private fun showPartyClasses() {
+        val classes = PartyClasses.all()
+        if (classes.isEmpty()) {
+            localMessage("§7No classes remembered yet. They're picked up from the tab list in a run, and from \"selected the ... Class!\".")
+            return
+        }
+        localMessage("§bParty classes:")
+        for ((name, dungeonClass) in classes) localMessage("§7 $name: §f$dungeonClass")
     }
 
     /** /frost lastrun - shows the cached room breakdown from [computeAndCacheRoomBreakdown],

@@ -46,10 +46,12 @@ class MapPainterTest {
     }
 
     @Test
-    fun `the map is taller by the secrets line only while it's on`() {
+    fun `the map is taller by the Map Info only while it's on, and by a line more with puzzles`() {
+        val noPuzzles = withExtras.copy(mapInfoPuzzles = false)
+        assertEquals(MapPainter.INFO_LINE_HEIGHT, MapPainter.infoHeight(withExtras) - MapPainter.infoHeight(noPuzzles))
         for (style in MapStyle.entries) {
             assertEquals(style.geometry.size, MapPainter.height(style, MapPaintOptions()))
-            assertEquals(style.geometry.size + MapPainter.SECRETS_LINE_HEIGHT, MapPainter.height(style, withExtras))
+            assertEquals(style.geometry.size + MapPainter.infoHeight(withExtras), MapPainter.height(style, withExtras))
         }
     }
 

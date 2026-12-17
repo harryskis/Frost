@@ -4,6 +4,8 @@ import com.frost.Frost
 import com.frost.config.ModConfig
 import com.frost.gui.FunnyMapMoveScreen
 import com.frost.gui.FunnyMapRenderer
+import com.frost.gui.HudEditScreen
+import com.frost.party.PartyClasses
 import com.frost.parsing.ActionBarParser
 import com.frost.parsing.TabListParser
 import com.frost.util.SkyblockItems
@@ -135,7 +137,10 @@ object FunnyMap {
         aliveParty = lines.filterNot(TabListParser::isMemberDead).mapNotNull { TabListParser.parseMemberName(it) }
         for (line in lines) {
             val name = TabListParser.parseMemberName(line) ?: continue
-            TabListParser.parseMemberClass(line)?.let { partyClasses[name] = it }
+            TabListParser.parseMemberClass(line)?.let {
+                partyClasses[name] = it
+                PartyClasses.onTabClass(name, it)
+            }
         }
         lines.firstNotNullOfOrNull(TabListParser::parseSecretsFound)?.let { teamSecrets = it }
         lines.firstNotNullOfOrNull(TabListParser::parseSecretsPercent)?.let { secretsPercent = it }
@@ -180,6 +185,9 @@ object FunnyMap {
     }
 
     /** The local player's dungeon class, like "Mage", from the tab list - null until it's been read. */
+    /** Whether the tab list shows [name] as dead. */
+    fun isDead(name: String): Boolean = name in partyNames && name !in aliveParty
+
     fun ownClass(): String? = Minecraft.getInstance().player?.gameProfile?.name?.let { partyClasses[it] }
 
     /** Where the in-game map last showed [name], or null if it hasn't. */
@@ -218,6 +226,9 @@ object FunnyMap {
                 val name = message.room.lowercase()
                 sharedSecrets[name] = maxOf(sharedSecrets[name] ?: 0, message.found)
             }
+            NoammMessages.Message.MimicKilled -> MapInfo.onSharedMimic()
+            NoammMessages.Message.PrinceKilled -> princeKilled = true
+            is NoammMessages.Message.BatKilled -> MapInfo.onSharedBat(message.uuid)
         }
     }
 
@@ -429,7 +440,7 @@ object FunnyMap {
         if (!ModConfig.isFunnyMapEnabled() || !inCatacombs) return
         val client = Minecraft.getInstance()
         // The move screen draws its own copy at the position being dragged.
-        if (client.gui.screen() is FunnyMapMoveScreen) return
+        if (client.gui.screen() is FunnyMapMoveScreen || client.gui.screen() is HudEditScreen) return
         val level = client.level ?: return
         val player = client.player ?: return
         // Boss rooms are off the grid, and a room map is no use there - unless the Show in Boss key
@@ -443,6 +454,10 @@ object FunnyMap {
         val (x, y) = FunnyMapRenderer.clampToScreen(ModConfig.getFunnyMapX(), ModConfig.getFunnyMapY(), scale, client)
         val current = snapshot()
         FunnyMapRenderer.draw(context, client.font, x, y, scale, current)
+        if (ModConfig.isTotalSecretsEnabled()) {
+            val (infoX, infoY, infoScale) = FunnyMapRenderer.infoPlacement(client)
+            FunnyMapRenderer.drawInfo(context, client.font, infoX, infoY, infoScale, current.mapInfo)
+        }
         if (ModConfig.isFunnyModeEnabled()) FunnyMapRenderer.drawStarMobs(context, x, y, scale, starMobs)
         val party = FunnyMapRenderer.Party(partyNames, teammateMarkers, partyClasses, ModConfig.getMapStyle().namesWhileLeaping && isLeaping(client))
         FunnyMapRenderer.drawPlayers(context, client.font, x, y, scale, level, player, party, partialTick)
@@ -455,7 +470,7 @@ object FunnyMap {
         return client.player?.mainHandItem?.let(SkyblockItems::isSpiritLeap) == true
     }
 
-    private fun snapshot(): FunnyMapSnapshot {
+    private fun snapshot(withInfo: Boolean = ModConfig.isTotalSecretsEnabled()): FunnyMapSnapshot {
         // The blood room, where it's been worked out or its door seen before the room itself loads.
         val bloodTile = bloodRush?.bloodTile ?: FunnyMapLayout.bloodBehindDoor(layoutRooms, doors)
         val shownRooms = bloodTile?.let { layoutRooms + (it to WORKED_OUT_BLOOD) } ?: layoutRooms
@@ -467,11 +482,23 @@ object FunnyMap {
             withSharedSecrets(shownRooms.values),
             bloodRush.takeUnless { bloodDoorOpened },
             teamSecrets,
-            FunnyMapLayout.totalSecrets(teamSecrets, secretsPercent),
             princeKilled,
         )
-        return if (ModConfig.isFunnyModeEnabled()) full else FunnyMapLayout.legitView(full)
+        val funny = ModConfig.isFunnyModeEnabled()
+        val shown = if (funny) full else FunnyMapLayout.legitView(full)
+        if (!withInfo) return shown
+        // The secret total is only certain from the rooms once the map shows every one of them.
+        val allKnown = FunnyMapLayout.allRoomsKnown(shownRooms, doors, loadedGaps) && shown.rooms.keys == shownRooms.keys
+        val puzzles = if (funny) shown.rooms.values.filter { it.type == "PUZZLE" }.map { it.name }.distinct() else emptyList()
+        return shown.copy(mapInfo = MapInfo.data(teamSecrets, secretsPercent, shown.rooms.values, allKnown, puzzles, princeKilled))
     }
+
+    /** The run's score as the Map Info works it out, whether or not the Map Info is shown - or null
+     * before anything's been scanned. */
+    fun currentScore(): Int? = if (layoutRooms.isEmpty()) null else snapshot(withInfo = true).mapInfo?.score
+
+    /** The tile the world scan found the blood room on, once its chunk has loaded. */
+    fun bloodRoomTile(): GridPos? = rooms.entries.firstOrNull { it.value.type == "BLOOD" }?.key
 
     /** The current layout for the move screen, or null if nothing's been scanned yet. */
     fun currentSnapshot(): FunnyMapSnapshot? = if (layoutRooms.isEmpty()) null else snapshot()
