@@ -15,7 +15,7 @@ import net.minecraft.network.chat.Component
  * Map Cycle queues the same floor again as soon as Hypixel's 30 seconds between runs have
  * passed, over and over, until [BloodRushAlert] finds a blood rush short enough to stop for and
  * calls [pause] - which it can do at any point before then, as walking around the starting room
- * loads more of the map. A run that's started is never left.
+ * loads more of the map. A run that's started is never left, unless you're in it solo.
  *
  * Auto Party keeps the last full party seen in a dungeon. Its key invites them all with one /p
  * (or the command typed into the menu instead), waits for every one of them to join, then
@@ -100,6 +100,7 @@ object MapCycle {
             return
         }
         client.player?.connection?.sendCommand("joininstance $instance")
+        RequeueWarp.arm()
     }
 
     /** Keeps the dungeon's party for Auto Party whenever it's a full one that's changed. */

@@ -23,13 +23,25 @@ data class MapPaintOptions(
     val fillCompletedRooms: Boolean = true,
     val filledRoomTypes: Set<String> = setOf("BLOOD"),
     val fillColor: Int = 0xFF2E96DC.toInt(),
-    val backgroundColor: Int = 0xB0080B10.toInt(),
+    // The background chosen in the menu, in place of the style's own. Null for the style's own.
+    val backgroundColor: Int? = null,
     val naRoomText: NaRoomText = NaRoomText.NAME_AND_SECRETS,
     val showPrinces: Boolean = false,
     val hidePrincesOnKill: Boolean = true,
     val princeIconCenter: Boolean = false,
     val princeIconSize: Float = 1f,
     val lRoomLabelCentered: Boolean = true,
+    // Room colors chosen in the menu, by room type, in place of the style's own.
+    val roomColors: Map<String, Int> = emptyMap(),
+    // The border around the map: null for the style's own (Odin's and NA's have one), or always or never,
+    // in [outlineColor] or the style's own when that's null.
+    val outline: Boolean? = null,
+    val outlineColor: Int? = null,
+    // The Map Info's look: its background (the map's when null), border, and the color of its plain text.
+    val infoBackground: Int? = null,
+    val infoOutline: Boolean = false,
+    val infoOutlineColor: Int = 0xFF000000.toInt(),
+    val infoTextColor: Int = 0xFFFFFFFF.toInt(),
 ) {
     fun showsName(roomType: String): Boolean = roomType !in hiddenNameTypes
 }
@@ -71,6 +83,18 @@ object MapPainter {
 
     /** Just the Map Info, on its own, with its top-left corner at the origin - in game it's placed apart from the map. */
     fun paintInfo(canvas: MapCanvas, style: MapStyle, info: MapInfoData?, options: MapPaintOptions) = painter(style).drawMapInfo(canvas, info, options, 0)
+
+    /** The color [style] gives a room of [type] when none has been chosen. */
+    fun defaultRoomColor(style: MapStyle, type: String): Int = painter(style).defaultRoomColor(type)
+
+    /** How many of [style]'s map pixels a dungeon [tiles] tiles across takes up. */
+    fun extent(style: MapStyle, tiles: Int): Int = painter(style).extent(tiles)
+
+    /** The color of [style]'s border, or black for the styles that have none of their own. */
+    fun defaultOutlineColor(style: MapStyle): Int = painter(style).ownOutline ?: StylePainter.BLACK
+
+    /** [style]'s own background color, when none has been chosen. */
+    fun defaultBackgroundColor(style: MapStyle): Int = painter(style).backgroundColor(MapPaintOptions())
 
     private fun painter(style: MapStyle): StylePainter = when (style) {
         MapStyle.FROST -> FrostPainter
@@ -116,9 +140,31 @@ internal abstract class StylePainter(val style: MapStyle) {
     /** How wide a door is across the gap it sits in. */
     protected abstract val doorWidth: Int
 
-    protected abstract fun drawBackground(canvas: MapCanvas, options: MapPaintOptions)
+    /** The background, and any border, over the [width] by [height] pixels the dungeon takes up. */
+    protected abstract fun drawBackground(canvas: MapCanvas, options: MapPaintOptions, width: Int, height: Int)
 
-    protected abstract fun backgroundColor(options: MapPaintOptions): Int
+    /** The style's own border color, or null if it draws none. */
+    open val ownOutline: Int? = null
+
+    /** The background color: the one chosen in the menu, or the style's own. */
+    abstract fun backgroundColor(options: MapPaintOptions): Int
+
+    /** How many map pixels [tiles] tiles take up, margins included: the whole map for a 6-tile dungeon,
+     * less for the smaller floors'. */
+    fun extent(tiles: Int): Int =
+        if (tiles >= FunnyMapLayout.GRID_SIZE) geometry.size else (geometry.cellStart(tiles - 1) + geometry.cellSize + geometry.inset).coerceAtMost(geometry.size)
+
+    /** The style's own color for a room of [type]. */
+    abstract fun defaultRoomColor(type: String): Int
+
+    // Styles that draw rare rooms as normal ones, so a chosen Normal color covers them too.
+    protected open val rareIsNormal = false
+
+    /** A room of [type]'s color: the one chosen in the menu, or the style's own. */
+    protected fun typeColor(type: String, options: MapPaintOptions): Int {
+        val colorType = if (rareIsNormal && type == "RARE") "NORMAL" else type
+        return options.roomColors[colorType] ?: defaultRoomColor(type)
+    }
 
     /** A known room's color, given whether it's been [opened]. */
     protected abstract fun roomColor(room: RoomDatabase.RoomInfo, opened: Boolean, map: FunnyMapSnapshot, options: MapPaintOptions): Int
@@ -133,7 +179,10 @@ internal abstract class StylePainter(val style: MapStyle) {
     protected abstract fun drawLabels(canvas: MapCanvas, map: FunnyMapSnapshot, options: MapPaintOptions, hints: Set<GridPos>)
 
     fun paint(canvas: MapCanvas, map: FunnyMapSnapshot, options: MapPaintOptions) {
-        drawBackground(canvas, options)
+        val width = extent(map.columns)
+        val height = extent(map.rows)
+        drawBackground(canvas, options, width, height)
+        if (options.outline ?: (ownOutline != null)) drawOutline(canvas, 0, 0, width, height, options.outlineColor ?: ownOutline ?: BLACK)
         val hints = hintedTiles(map, options)
         drawRooms(canvas, map, options)
         for ((tile, behindBloodDoor) in hints) fillCell(canvas, tile, hintColor(behindBloodDoor))
@@ -263,7 +312,9 @@ internal abstract class StylePainter(val style: MapStyle) {
      */
     fun drawMapInfo(canvas: MapCanvas, info: MapInfoData?, options: MapPaintOptions, top: Int) {
         val size = geometry.size
-        canvas.fill(0, top, size, top + MapPainter.infoHeight(options), backgroundColor(options))
+        val bottom = top + MapPainter.infoHeight(options)
+        canvas.fill(0, top, size, bottom, options.infoBackground ?: backgroundColor(options))
+        if (options.infoOutline) drawOutline(canvas, 0, top, size, bottom - top, options.infoOutlineColor)
         if (info == null) return
         val lines = MapInfoRules.lines(info, options.mapInfoPuzzles)
         val widest = lines.maxOf { (left, right) -> canvas.textWidth(left) + if (right.isEmpty()) 0 else INFO_GAP + canvas.textWidth(right) }
@@ -271,12 +322,22 @@ internal abstract class StylePainter(val style: MapStyle) {
         lines.forEachIndexed { index, (left, right) ->
             val lineTop = (top + SECRETS_LINE_INSET + index * MapPainter.INFO_LINE_HEIGHT).toFloat()
             val leftWidth = canvas.textWidth(left) * scale
-            canvas.centeredText(left, INFO_PADDING + leftWidth / 2, lineTop, scale, TEXT_INFO)
+            canvas.centeredText(left, INFO_PADDING + leftWidth / 2, lineTop, scale, options.infoTextColor)
             if (right.isNotEmpty()) {
                 val rightWidth = canvas.textWidth(right) * scale
-                canvas.centeredText(right, size - INFO_PADDING - rightWidth / 2, lineTop, scale, TEXT_INFO)
+                canvas.centeredText(right, size - INFO_PADDING - rightWidth / 2, lineTop, scale, options.infoTextColor)
             }
         }
+    }
+
+    /** A one-pixel border just inside the [width] by [height] box at ([left], [top]). */
+    protected fun drawOutline(canvas: MapCanvas, left: Int, top: Int, width: Int, height: Int, color: Int) {
+        val right = left + width
+        val bottom = top + height
+        canvas.fill(left, top, right, top + 1, color)
+        canvas.fill(left, bottom - 1, right, bottom, color)
+        canvas.fill(left, top + 1, left + 1, bottom - 1, color)
+        canvas.fill(right - 1, top + 1, right, bottom - 1, color)
     }
 
     /** Where to center a room's label, in map pixels - see [FunnyMapLayout.labelCenter]. */
@@ -332,6 +393,7 @@ internal abstract class StylePainter(val style: MapStyle) {
 
 /** Frost's own look. */
 internal object FrostPainter : StylePainter(MapStyle.FROST) {
+    private val BACKGROUND = 0xB0080B10.toInt()
     private val ROOM_NORMAL = 0xFF6B4423.toInt()
     private val ROOM_RARE = 0xFF8C6A2F.toInt()
     private val ROOM_CHAMPION = 0xFFC9A227.toInt()
@@ -353,25 +415,27 @@ internal object FrostPainter : StylePainter(MapStyle.FROST) {
 
     override val doorWidth = 8
 
-    override fun drawBackground(canvas: MapCanvas, options: MapPaintOptions) =
-        canvas.fill(0, 0, geometry.size, geometry.size, options.backgroundColor)
+    override fun drawBackground(canvas: MapCanvas, options: MapPaintOptions, width: Int, height: Int) =
+        canvas.fill(0, 0, width, height, backgroundColor(options))
 
-    override fun backgroundColor(options: MapPaintOptions) = options.backgroundColor
+    override fun backgroundColor(options: MapPaintOptions) = options.backgroundColor ?: BACKGROUND
 
     override fun roomColor(room: RoomDatabase.RoomInfo, opened: Boolean, map: FunnyMapSnapshot, options: MapPaintOptions): Int {
         val filled = options.fillCompletedRooms && FunnyMapLayout.fillsWhenCompleted(room.type, options.filledRoomTypes) && map.isCompleted(room)
         if (filled) return options.fillColor
-        val color = when (room.type) {
-            "RARE" -> ROOM_RARE
-            "CHAMPION" -> ROOM_CHAMPION
-            "PUZZLE" -> ROOM_PUZZLE
-            "TRAP" -> ROOM_TRAP
-            "ENTRANCE" -> ROOM_ENTRANCE
-            "FAIRY" -> ROOM_FAIRY
-            "BLOOD" -> ROOM_BLOOD
-            else -> ROOM_NORMAL
-        }
+        val color = typeColor(room.type, options)
         return if (opened) color else scaleRgb(color, UNOPENED_BRIGHTNESS)
+    }
+
+    override fun defaultRoomColor(type: String): Int = when (type) {
+        "RARE" -> ROOM_RARE
+        "CHAMPION" -> ROOM_CHAMPION
+        "PUZZLE" -> ROOM_PUZZLE
+        "TRAP" -> ROOM_TRAP
+        "ENTRANCE" -> ROOM_ENTRANCE
+        "FAIRY" -> ROOM_FAIRY
+        "BLOOD" -> ROOM_BLOOD
+        else -> ROOM_NORMAL
     }
 
     override fun hintColor(behindBloodDoor: Boolean) = ROOM_UNKNOWN
@@ -414,6 +478,8 @@ internal object FrostPainter : StylePainter(MapStyle.FROST) {
  * so Funny's unopened ones are drawn the way it draws its guesses: at half brightness.
  */
 internal object OdinPainter : StylePainter(MapStyle.ODIN) {
+    override val rareIsNormal = true
+
     private val NORMAL = rgb(107, 58, 17)
     private val PUZZLE = rgb(117, 0, 133)
     private val TRAP = rgb(216, 127, 51)
@@ -441,18 +507,14 @@ internal object OdinPainter : StylePainter(MapStyle.ODIN) {
 
     override val doorWidth = 8
 
-    override fun drawBackground(canvas: MapCanvas, options: MapPaintOptions) {
-        val size = geometry.size
-        canvas.fill(0, 0, size, size, BACKGROUND)
-        canvas.fill(0, 0, size, 1, BLACK)
-        canvas.fill(0, size - 1, size, size, BLACK)
-        canvas.fill(0, 1, 1, size - 1, BLACK)
-        canvas.fill(size - 1, 1, size, size - 1, BLACK)
-    }
+    override val ownOutline: Int = BLACK
 
-    override fun backgroundColor(options: MapPaintOptions) = BACKGROUND
+    override fun drawBackground(canvas: MapCanvas, options: MapPaintOptions, width: Int, height: Int) =
+        canvas.fill(0, 0, width, height, backgroundColor(options))
 
-    private fun typeColor(type: String): Int = when (type) {
+    override fun backgroundColor(options: MapPaintOptions) = options.backgroundColor ?: BACKGROUND
+
+    override fun defaultRoomColor(type: String): Int = when (type) {
         "NORMAL", "RARE" -> NORMAL
         "PUZZLE" -> PUZZLE
         "TRAP" -> TRAP
@@ -464,7 +526,7 @@ internal object OdinPainter : StylePainter(MapStyle.ODIN) {
     }
 
     override fun roomColor(room: RoomDatabase.RoomInfo, opened: Boolean, map: FunnyMapSnapshot, options: MapPaintOptions): Int {
-        val color = typeColor(room.type)
+        val color = typeColor(room.type, options)
         return if (opened) color else scaleRgb(color, GUESS_DARKEN)
     }
 
@@ -477,7 +539,7 @@ internal object OdinPainter : StylePainter(MapStyle.ODIN) {
         if (door.kind == DoorKind.BLOOD) return if (door.bothOpened) BLOOD else scaleRgb(BLOOD, GUESS_DARKEN)
         if (door.hasUnknownSide) return UNKNOWN_DOOR
         val special = door.sideTypes.firstOrNull { it != "NORMAL" && it != "FAIRY" }
-        val color = special?.let(::typeColor) ?: if ("FAIRY" in door.sideTypes) FAIRY_DOOR else NORMAL_DOOR
+        val color = special?.let(::defaultRoomColor) ?: if ("FAIRY" in door.sideTypes) FAIRY_DOOR else NORMAL_DOOR
         return if (door.bothOpened) color else scaleRgb(color, GUESS_DARKEN)
     }
 
@@ -519,6 +581,8 @@ internal object OdinPainter : StylePainter(MapStyle.ODIN) {
  * halfway to black, with no icon.
  */
 internal object NaPainter : StylePainter(MapStyle.NA) {
+    override val rareIsNormal = true
+
     private val NORMAL = rgb(114, 67, 27)
     private val BLOOD = rgb(255, 0, 0)
     private val FAIRY = rgb(242, 127, 165)
@@ -535,20 +599,16 @@ internal object NaPainter : StylePainter(MapStyle.NA) {
 
     override val doorWidth = 6
 
-    override fun drawBackground(canvas: MapCanvas, options: MapPaintOptions) {
-        val size = geometry.size
-        canvas.fill(0, 0, size, size, BACKGROUND)
-        canvas.fill(0, 0, size, 1, WHITE)
-        canvas.fill(0, size - 1, size, size, WHITE)
-        canvas.fill(0, 1, 1, size - 1, WHITE)
-        canvas.fill(size - 1, 1, size, size - 1, WHITE)
-    }
+    override val ownOutline: Int = WHITE
 
-    override fun backgroundColor(options: MapPaintOptions) = BACKGROUND
+    override fun drawBackground(canvas: MapCanvas, options: MapPaintOptions, width: Int, height: Int) =
+        canvas.fill(0, 0, width, height, backgroundColor(options))
+
+    override fun backgroundColor(options: MapPaintOptions) = options.backgroundColor ?: BACKGROUND
 
     // NA only marks a room rare by a map color Hypixel doesn't give these rooms, so they're
     // normal rooms here.
-    private fun typeColor(type: String): Int = when (type) {
+    override fun defaultRoomColor(type: String): Int = when (type) {
         "BLOOD" -> BLOOD
         "FAIRY" -> FAIRY
         "CHAMPION" -> CHAMPION
@@ -559,7 +619,7 @@ internal object NaPainter : StylePainter(MapStyle.NA) {
     }
 
     override fun roomColor(room: RoomDatabase.RoomInfo, opened: Boolean, map: FunnyMapSnapshot, options: MapPaintOptions): Int {
-        val color = typeColor(room.type)
+        val color = typeColor(room.type, options)
         return if (opened) color else scaleRgb(color, UNDISCOVERED_TINT)
     }
 
@@ -575,9 +635,9 @@ internal object NaPainter : StylePainter(MapStyle.NA) {
             door.kind == DoorKind.WITHER -> return if (door.bothOpened) NORMAL else WITHER_DOOR
             door.hasUnknownSide -> return UNOPENED
             else -> {
-                val special = door.sideTypes.filter { typeColor(it) != NORMAL }
+                val special = door.sideTypes.filter { defaultRoomColor(it) != NORMAL }
                 val pick = if (special.size == 2) special.firstOrNull { it != "FAIRY" } else special.firstOrNull()
-                pick?.let(::typeColor) ?: NORMAL
+                pick?.let(::defaultRoomColor) ?: NORMAL
             }
         }
         return if (darken) scaleRgb(color, UNDISCOVERED_TINT) else color
@@ -672,12 +732,12 @@ internal object LcmPainter : StylePainter(MapStyle.LCM) {
 
     override val doorWidth = 9
 
-    override fun drawBackground(canvas: MapCanvas, options: MapPaintOptions) =
-        canvas.fill(0, 0, geometry.size, geometry.size, BACKGROUND)
+    override fun drawBackground(canvas: MapCanvas, options: MapPaintOptions, width: Int, height: Int) =
+        canvas.fill(0, 0, width, height, backgroundColor(options))
 
-    override fun backgroundColor(options: MapPaintOptions) = BACKGROUND
+    override fun backgroundColor(options: MapPaintOptions) = options.backgroundColor ?: BACKGROUND
 
-    private fun typeColor(type: String): Int = when (type) {
+    override fun defaultRoomColor(type: String): Int = when (type) {
         "BLOOD" -> BLOOD
         "PUZZLE" -> PUZZLE
         "CHAMPION" -> CHAMPION
@@ -689,7 +749,7 @@ internal object LcmPainter : StylePainter(MapStyle.LCM) {
     }
 
     override fun roomColor(room: RoomDatabase.RoomInfo, opened: Boolean, map: FunnyMapSnapshot, options: MapPaintOptions): Int {
-        val color = typeColor(room.type)
+        val color = typeColor(room.type, options)
         return if (opened) color else scaleRgb(color, DARKEN)
     }
 
@@ -707,7 +767,7 @@ internal object LcmPainter : StylePainter(MapStyle.LCM) {
                 door.sideTypes.firstOrNull { it != "NORMAL" } == "FAIRY" -> FAIRY
                 else -> NORMAL
             }
-            DoorKind.NORMAL -> door.sideTypes.firstOrNull { it != "NORMAL" && it != "FAIRY" }?.let(::typeColor) ?: NORMAL
+            DoorKind.NORMAL -> door.sideTypes.firstOrNull { it != "NORMAL" && it != "FAIRY" }?.let(::defaultRoomColor) ?: NORMAL
         }
         if (door.bothOpened) return color
         if (!door.hasUnknownSide) return scaleRgb(color, DARKEN)

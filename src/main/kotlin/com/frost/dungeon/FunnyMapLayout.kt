@@ -42,6 +42,9 @@ data class FunnyMapSnapshot(
     val princeKilled: Boolean = false,
     /** The Map Info under the map, when it's on. */
     val mapInfo: MapInfoData? = null,
+    /** How many tiles across and down the dungeon is, for the map's background: all 6 until it's known. */
+    val columns: Int = FunnyMapLayout.GRID_SIZE,
+    val rows: Int = FunnyMapLayout.GRID_SIZE,
 ) {
     fun isCleared(room: RoomDatabase.RoomInfo): Boolean = checkmarks[room]?.isCleared() == true
 
@@ -608,6 +611,23 @@ object FunnyMapLayout {
         if (witherDoors.size < 2) return witherDoors
         val previous = walkWitherDoors(rooms, doors)?.cameFrom?.get(fairy) ?: return witherDoors
         return witherDoors - gapBetween(previous, fairy)
+    }
+
+    /** The fairy room and the room you reach it from, where Fairy Door ESP shows when it's set to
+     * show only near fairy. The room before is the one the wither doors lead in from, or - before
+     * the route's known - whatever's across the fairy room's wither doors that aren't its way out. */
+    fun fairyApproachTiles(rooms: Map<GridPos, RoomDatabase.RoomInfo>, doors: Map<MapGap, DoorKind>): Set<GridPos> {
+        val fairy = rooms.entries.firstOrNull { it.value.type == "FAIRY" }?.key ?: return emptySet()
+        val tiles = roomTiles(fairy, rooms).toMutableSet()
+        val exits = fairyExitDoors(rooms, doors).toSet()
+        val previous = walkWitherDoors(rooms, doors)?.cameFrom?.get(fairy)?.takeIf { it !in tiles }
+        val before = if (previous != null) {
+            listOf(previous)
+        } else {
+            gapsAround(fairy).filter { doors[it] == DoorKind.WITHER && it !in exits }.map { if (it.tile == fairy) it.other else it.tile }
+        }
+        for (tile in before) if (tile in rooms) tiles += roomTiles(tile, rooms)
+        return tiles
     }
 
     private fun gapBetween(first: GridPos, second: GridPos): MapGap =

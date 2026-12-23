@@ -29,8 +29,11 @@ import kotlin.math.abs
 import kotlin.random.Random
 
 /**
- * Auto Croesus: opening the Croesus menu with this on claims every run's chests by itself, oldest
- * run first, and stops the moment one has a Livid Dye in it. For each run it opens the most
+ * Auto Croesus: with this on, the Croesus menu gets a panel beside it (see [AutoCroesusPanel]),
+ * and clicking its Start claims every run's chests by itself, oldest
+ * run first, and stops the moment one has a Livid Dye in it. With the panel's Kismet on, it
+ * first rerolls each run's Bedrock chest with a Kismet Feather, unless that's already worth the
+ * Kismet Keep Above - Hypixel allows one reroll a run. For each run it opens the most
  * profitable chest, and with Use Dungeon Chest Key, the next most
  * profitable too when that beats the key's live price by the Key Profit Threshold (see
  * [CroesusLoot.plan]). Opening a chest closes the menu, so it right-clicks the Croesus NPC to
@@ -53,6 +56,9 @@ object AutoCroesus {
     private const val BACK_SLOT = 30
     private const val CHEST_SLOTS = 27
     private const val OPEN_SLOT = 31
+    // In a chest: the Kismet Feather that rerolls it, and the arrow back to its run.
+    private const val REROLL_SLOT = 50
+    private const val CHEST_BACK_SLOT = 49
 
     private const val SETTLE_MILLIS = 150L
     private const val CLOSED_MILLIS = 1000L
@@ -65,15 +71,28 @@ object AutoCroesus {
     private const val NOT_OPENED = "No chests opened yet!"
     private const val OPEN_BUTTON = "Open Reward Chest"
 
-    private enum class Stage { CHOOSING, FIRST, KEY }
+    private const val REROLL_BUTTON = "Reroll Chest"
+    private const val NO_FEATHERS = "Bring a Kismet Feather"
+    private const val ALREADY_REROLLED = "You already rerolled a chest"
+    private const val BEDROCK = "Bedrock"
+
+    private enum class Stage { CHOOSING, REROLL, FIRST, KEY }
 
     // The run being claimed, by where it's listed.
     private class Target(val page: Int, val slot: Int, val floor: String) {
         var plan: CroesusLoot.Plan? = null
         var stage = Stage.CHOOSING
+        // Once a reroll's been tried, so a run's Bedrock chest is only ever rerolled once.
+        var rerolled = false
     }
 
-    private var running = false
+    /** Whether it's claiming chests right now. */
+    var running = false
+        private set
+
+    /** The panel's Kismet toggle. Off every time the Croesus menu is opened, so feathers are only
+     * used when you've just chosen to. */
+    var kismet = false
     private var target: Target? = null
     private var prices: CompletableFuture<Boolean>? = null
     private var claimed = 0
@@ -101,18 +120,23 @@ object AutoCroesus {
     private var reopenTries = 0
     private var lastReopenAt = 0L
 
-    // The Croesus menu that was open when it last stopped, so finishing doesn't start it again.
-    private var stoppedOnContainer = -1
-
     fun register() {
         ClientTickEvents.END_CLIENT_TICK.register(::onTick)
+        AutoCroesusPanel.register()
     }
+
+    /** The main Croesus menu, where the panel's Start shows. */
+    fun isCroesusMenu(title: String): Boolean = CROESUS_TITLE.matches(title)
+
+    /** Any of the menus Croesus opens: the main one, a run's, or a chest's. */
+    fun isCroesusFamily(title: String): Boolean = CROESUS_TITLE.matches(title) || RUN_TITLE.matches(title) || CHEST_TITLE.matches(title)
 
     private fun onTick(client: Minecraft) {
         val screen = client.gui.screen() as? AbstractContainerScreen<*>
         val title = screen?.title?.string?.let(TextUtils::stripFormatting)
         if (!running) {
-            if (screen != null && ModConfig.isAutoCroesusActive() && title != null && CROESUS_TITLE.matches(title) && screen.menu.containerId != stoppedOnContainer) start()
+            // Out of Croesus's menus, so the next time it's opened Kismet starts off again.
+            if (title == null || !isCroesusFamily(title)) kismet = false
             return
         }
         if (!ModConfig.isAutoCroesusActive()) return stop(null)
@@ -187,7 +211,10 @@ object AutoCroesus {
             .minByOrNull { it.distanceTo(nameTag) }
     }
 
-    private fun start() {
+    /** The panel's Start: claims from the Croesus menu that's open. */
+    fun start() {
+        if (running) return
+        if (kismet) tell("§7Kismet is on: each run's §fBedrock§7 chest is rerolled once, unless it's already worth §f${ModConfig.getAutoCroesusKismetKeepAbove()}M§7.")
         running = true
         target = null
         claimed = 0
@@ -212,8 +239,12 @@ object AutoCroesus {
         target = null
         prices = null
         reopening = false
-        stoppedOnContainer = (Minecraft.getInstance().gui.screen() as? AbstractContainerScreen<*>)?.menu?.containerId ?: -1
         message?.let(::tell)
+    }
+
+    /** The panel's Stop. */
+    fun stopByUser() {
+        if (running) stop("§7Stopped.")
     }
 
     private fun onCroesus(menu: AbstractContainerMenu, title: String) {
@@ -276,6 +307,12 @@ object AutoCroesus {
         val run = target ?: return stop("§cStopped - opened a run it didn't choose.")
         when (run.stage) {
             Stage.CHOOSING -> choose(menu, run)
+            // Back in the run after a reroll, or the Bedrock chest never opened: choose without one.
+            Stage.REROLL -> {
+                run.rerolled = true
+                run.stage = Stage.CHOOSING
+                choose(menu, run)
+            }
             Stage.KEY -> {
                 val keyed = run.plan?.withKey ?: return stop(null)
                 // Found again by where it was listed, so make sure it's the same run: one chest
@@ -294,7 +331,7 @@ object AutoCroesus {
     private fun choose(menu: AbstractContainerMenu, run: Target) {
         val chests = readChests(menu)
         if (chests.isEmpty()) return skipRun(menu, run, "couldn't read its chests")
-        ModConfig.rememberSeenCroesusDrops(chests.flatMap { chest -> chest.loot.map { CroesusDrops.dropName(it.plain) } })
+        ModConfig.rememberSeenCroesusDrops(chests.flatMap { chest -> chest.loot.map(CroesusDrops::dropName) })
         val ignored = ModConfig.getActiveIgnoredCroesusDrops()
         // Rare enough that you'll want to open it yourself, so stop right here in its run -
         // unless it's been ignored.
@@ -306,6 +343,14 @@ object AutoCroesus {
         val priced = chests.filterNot { it.opened }.map { chest ->
             val (result, unpriced) = CroesusLoot.price(chest, SkyblockPriceSource, ignored)
             result ?: return skipRun(menu, run, "couldn't price \"$unpriced\" in the ${chest.name} chest")
+        }
+        if (kismet && !run.rerolled) {
+            val keepAbove = ModConfig.getAutoCroesusKismetKeepAbove() * MILLION
+            priced.firstOrNull { it.chest.name == BEDROCK && it.value < keepAbove }?.let { bedrock ->
+                run.stage = Stage.REROLL
+                tell("§7${run.floor}: rerolling the §fBedrock§7 chest (${CroesusLoot.formatCoins(bedrock.value)}) with a §dKismet Feather§7.")
+                return click(menu, bedrock.chest.slot)
+            }
         }
         val plan = CroesusLoot.plan(
             priced,
@@ -328,14 +373,49 @@ object AutoCroesus {
     }
 
     private fun onChest(menu: AbstractContainerMenu) {
+        // Already opened, and waiting for the menu to close.
+        if (reopening) return
+        // Still showing the chest after a reroll: back to the run to choose again.
+        val run = target ?: return backToRun(menu)
+        when (run.stage) {
+            Stage.REROLL -> return reroll(menu, run)
+            Stage.CHOOSING -> return backToRun(menu)
+            Stage.FIRST, Stage.KEY -> Unit
+        }
         val button = TextUtils.stripFormatting(menu.getSlot(OPEN_SLOT).item.hoverName.string)
         if (!button.contains(OPEN_BUTTON)) return stop("§cStopped - couldn't find the Open Reward Chest button.")
-        val run = target
-        if (run != null && (run.stage == Stage.KEY || run.plan?.withKey == null)) target = null
+        if (run.stage == Stage.KEY || run.plan?.withKey == null) target = null
         click(menu, OPEN_SLOT)
         reopening = true
         reopenTries = 0
         lastReopenAt = 0L
+    }
+
+    /** In the Bedrock chest: clicks its Kismet Feather, unless there are none or the run's been
+     * rerolled already. Either way the run is chosen from again, without another reroll. */
+    private fun reroll(menu: AbstractContainerMenu, run: Target) {
+        run.rerolled = true
+        run.stage = Stage.CHOOSING
+        val stack = menu.getSlot(REROLL_SLOT).item
+        val lore = plainLore(stack).joinToString(" ")
+        when {
+            REROLL_BUTTON !in TextUtils.stripFormatting(stack.hoverName.string) -> {
+                tell("§eCouldn't find the Reroll Chest button, so the Bedrock chest wasn't rerolled.")
+                backToRun(menu)
+            }
+            NO_FEATHERS in lore -> {
+                kismet = false
+                tell("§eNo Kismet Feathers left, so Kismet is off for the rest of this visit.")
+                backToRun(menu)
+            }
+            ALREADY_REROLLED in lore -> backToRun(menu)
+            else -> click(menu, REROLL_SLOT)
+        }
+    }
+
+    private fun backToRun(menu: AbstractContainerMenu) {
+        if (!hasArrow(menu, CHEST_BACK_SLOT)) return stop("§cStopped - couldn't find the way back to the run.")
+        click(menu, CHEST_BACK_SLOT)
     }
 
     private fun readChests(menu: AbstractContainerMenu): List<CroesusLoot.Chest> = (0 until CHEST_SLOTS).mapNotNull { slot ->
@@ -440,4 +520,5 @@ object AutoCroesus {
 
     private const val KEY_ID = "DUNGEON_CHEST_KEY"
     private const val THOUSAND = 1000L
+    private const val MILLION = 1_000_000L
 }

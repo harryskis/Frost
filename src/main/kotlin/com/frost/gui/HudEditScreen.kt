@@ -45,11 +45,8 @@ class HudEditScreen(private val parent: Screen?) : Screen(Component.literal("Fro
 
     /** Only what's turned on, in the order they're drawn - so the last one is on top. */
     private fun buildElements(): List<Element> = buildList {
-        if (ModConfig.isFunnyMapEnabled()) {
-            val map = MapElement()
-            add(map)
-            if (ModConfig.isTotalSecretsEnabled()) add(MapInfoElement(map))
-        }
+        val map = if (ModConfig.isFunnyMapEnabled()) MapElement().also(::add) else null
+        if (ModConfig.isTotalSecretsEnabled()) add(MapInfoElement(map))
         if (ModConfig.isCroesusEnabled() && ModConfig.isCroesusHudEnabled()) add(CroesusElement())
         if (ModConfig.isBloodTimerEnabled()) {
             add(
@@ -247,7 +244,8 @@ class HudEditScreen(private val parent: Screen?) : Screen(Component.literal("Fro
     }
 
     /** Until it's been moved on its own, it follows the map, just under it at the map's size. */
-    private inner class MapInfoElement(private val map: MapElement) : PixelElement("Map Info", 0, 0, 1f) {
+    /** Follows [map] until it's moved itself - or where the map is saved, with Dungeon Map off. */
+    private inner class MapInfoElement(private val map: MapElement?) : PixelElement("Map Info", 0, 0, 1f) {
         private var placed = ModConfig.getMapInfoPlacement()?.also { (savedX, savedY, savedScale) ->
             x = savedX
             y = savedY
@@ -256,9 +254,12 @@ class HudEditScreen(private val parent: Screen?) : Screen(Component.literal("Fro
 
         private fun follow() {
             if (placed) return
-            x = map.x
-            y = map.y + FunnyMapRenderer.scaledHeight(map.scale)
-            scale = map.scale.coerceIn(MIN_HUD_SCALE, MAX_HUD_SCALE)
+            val mapX = map?.x ?: ModConfig.getFunnyMapX()
+            val mapY = map?.y ?: ModConfig.getFunnyMapY()
+            val mapScale = map?.scale ?: ModConfig.getFunnyMapScale()
+            x = mapX
+            y = mapY + FunnyMapRenderer.scaledHeight(mapScale)
+            scale = mapScale.coerceIn(MIN_HUD_SCALE, MAX_HUD_SCALE)
         }
 
         override val left get() = follow().let { x.toDouble() }

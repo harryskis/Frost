@@ -36,6 +36,7 @@ object CroesusLoot {
     private val ESSENCE = Regex("^(\\w+) Essence x([\\d,]+)$")
     private val PET = Regex("^\\[Lvl (\\d+)] (.+)$")
     private val QUANTITY = Regex("^(.+) x(\\d+)$")
+    private val SHARD = Regex("^(.+) Shard$")
     private val ROMAN = mapOf('I' to 1, 'V' to 5, 'X' to 10)
     private val COLOR_CODE = Regex("§([0-9a-f])")
 
@@ -96,7 +97,8 @@ object CroesusLoot {
         var total = 0.0
         for (line in chest.loot) {
             // An ignored drop is worth nothing, and needn't have a price at all.
-            if (CroesusDrops.dropName(line.plain) in ignored) continue
+            // A pet goes by its rarity too. One saved before that, with none, still counts for every rarity.
+            if (CroesusDrops.dropName(line) in ignored || CroesusDrops.dropName(line.plain) in ignored) continue
             total += lineValue(line, prices) ?: return null to line.plain
         }
         return PricedChest(chest, total.roundToLong()) to null
@@ -116,11 +118,8 @@ object CroesusLoot {
             return prices.value("ESSENCE_${match.groupValues[1].uppercase()}")?.times(amount)
         }
         PET.matchEntire(text)?.let { match ->
-            val name = match.groupValues[2]
-            val before = line.formatted.substring(0, line.formatted.lastIndexOf(name).coerceAtLeast(0))
-            val code = COLOR_CODE.findAll(before).lastOrNull()?.groupValues?.get(1)?.single()
-            val tier = PET_TIERS[code] ?: return null
-            return prices.value("LVL_${match.groupValues[1]}_${tier}_${idPart(name)}")
+            val tier = petTier(line) ?: return null
+            return prices.value("LVL_${match.groupValues[1]}_${tier}_${idPart(match.groupValues[2])}")
         }
         itemValue(text, prices)?.let { return it }
         QUANTITY.matchEntire(text)?.let { match ->
@@ -130,8 +129,17 @@ object CroesusLoot {
         return null
     }
 
+    /** A pet's rarity, like EPIC, from the color before its name. Null for anything that isn't a pet. */
+    fun petTier(line: LootLine): String? {
+        val name = PET.matchEntire(line.plain.trim())?.groupValues?.get(2) ?: return null
+        val before = line.formatted.substring(0, line.formatted.lastIndexOf(name).coerceAtLeast(0))
+        val code = COLOR_CODE.findAll(before).lastOrNull()?.groupValues?.get(1)?.single()
+        return PET_TIERS[code]
+    }
+
+    /** A shard's item isn't named after it, but its ID always is: Bonzo Shard is SHARD_BONZO. */
     private fun itemValue(name: String, prices: Prices): Double? {
-        val id = RENAMED[name] ?: prices.idForName(name) ?: return null
+        val id = RENAMED[name] ?: SHARD.matchEntire(name)?.let { "SHARD_" + idPart(it.groupValues[1]) } ?: prices.idForName(name) ?: return null
         return prices.value(id)
     }
 

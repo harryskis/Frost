@@ -25,12 +25,15 @@ object InstaclearRules {
     /** The chat line for an instaclear, with the room's name if it's known. */
     fun chatMessage(roomName: String?): String = "[Frost] ${roomName ?: "Unknown Room"} Instacleared"
 
-    /** When a new run can be queued: 30 seconds after the last one was made, from whichever is later
-     * of its "entered The Catacombs" message and loading into it, as the message can come either side
-     * of the warp. A second's margin covers the server's clock being a little behind. */
-    fun restartAt(enteredAt: Long, joinedAt: Long, now: Long): Long =
-        maxOf(now, maxOf(enteredAt, joinedAt) + INSTANCE_COOLDOWN_MILLIS + MARGIN_MILLIS)
+    /** When a new run can be queued: 30 seconds from this run's "entered The Catacombs" message, which
+     * is when Hypixel starts its cooldown. The message can come just before the warp, so one up to
+     * [STALE_MILLIS] before loading in still counts. Without one - an older message is the last
+     * run's - it's 30 seconds from loading in. */
+    fun restartAt(enteredAt: Long, joinedAt: Long, now: Long): Long {
+        val from = if (enteredAt > 0L && enteredAt >= joinedAt - STALE_MILLIS) enteredAt else joinedAt
+        return maxOf(now, from + INSTANCE_COOLDOWN_MILLIS)
+    }
 
     const val INSTANCE_COOLDOWN_MILLIS = 30_000L
-    private const val MARGIN_MILLIS = 1_000L
+    private const val STALE_MILLIS = 60_000L
 }

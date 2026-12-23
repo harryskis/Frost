@@ -99,6 +99,21 @@ class MapPainterTest {
     }
 
     @Test
+    fun `a chosen room color replaces the style's own, and a chosen Normal covers rare rooms where they're drawn as normal`() {
+        val trap = GridPos(1, 2)
+        val rare = GridPos(1, 5)
+        val blue = rgb(0, 0, 255)
+        val green = rgb(0, 255, 0)
+        val options = MapPaintOptions(roomColors = mapOf("TRAP" to blue, "NORMAL" to green))
+        for (style in MapStyle.entries) {
+            assertEquals(blue, colorAt(paint(style, PreviewDungeon.legit, options), style, trap), "$style")
+        }
+        assertEquals(green, colorAt(paint(MapStyle.ODIN, PreviewDungeon.legit, options), MapStyle.ODIN, rare))
+        assertEquals(rgb(255, 203, 89), colorAt(paint(MapStyle.LCM, PreviewDungeon.legit, options), MapStyle.LCM, rare))
+        assertEquals(rgb(216, 127, 51), MapPainter.defaultRoomColor(MapStyle.NA, "TRAP"))
+    }
+
+    @Test
     fun `a room behind a door nobody has opened is hinted at each mod's way`() {
         val archway = GridPos(0, 2)
         val expected = mapOf(
@@ -306,10 +321,58 @@ class MapPainterTest {
 
     @Test
     fun `Frost-only settings leave the other styles alone`() {
-        val frostTweaks = MapPaintOptions(fillCompletedRooms = true, backgroundColor = 0xFF123456.toInt(), fillColor = 0xFF00FFFF.toInt())
+        val frostTweaks = MapPaintOptions(fillCompletedRooms = true, fillColor = 0xFF00FFFF.toInt())
         for (style in listOf(MapStyle.NA, MapStyle.ODIN, MapStyle.LCM)) {
             val fills = paint(style, PreviewDungeon.legit, frostTweaks).fills.map { it.color }
-            assertTrue(0xFF123456.toInt() !in fills && 0xFF00FFFF.toInt() !in fills, "$style")
+            assertTrue(0xFF00FFFF.toInt() !in fills, "$style")
         }
+    }
+
+    @Test
+    fun `a chosen background works in every style, and covers only as much as the dungeon takes up`() {
+        val chosen = MapPaintOptions(backgroundColor = 0xFF123456.toInt())
+        val small = PreviewDungeon.legit.copy(columns = 4, rows = 5)
+        for (style in MapStyle.entries) {
+            val background = paint(style, small, chosen).fills.first()
+            assertEquals(0xFF123456.toInt(), background.color, "$style")
+            assertEquals(style.geometry.cellStart(3) + style.geometry.cellSize + style.geometry.inset, background.right, "$style")
+            assertEquals(style.geometry.cellStart(4) + style.geometry.cellSize + style.geometry.inset, background.bottom, "$style")
+            // A full-size dungeon fills the whole map, and with none chosen it's the style's own.
+            val full = paint(style, PreviewDungeon.legit).fills.first()
+            assertEquals(style.geometry.size, full.right, "$style")
+            assertEquals(MapPainter.defaultBackgroundColor(style), full.color, "$style")
+        }
+    }
+
+    @Test
+    fun `the map outline follows the style unless it's turned on or off, in the color chosen`() {
+        fun outlined(style: MapStyle, options: MapPaintOptions = MapPaintOptions()) =
+            paint(style, PreviewDungeon.legit, options).fills.filter { it.top == 0 && it.bottom == 1 && it.right == style.geometry.size }.map { it.color }
+        assertEquals(listOf(MapPainter.defaultOutlineColor(MapStyle.ODIN)), outlined(MapStyle.ODIN))
+        assertEquals(listOf(MapPainter.defaultOutlineColor(MapStyle.NA)), outlined(MapStyle.NA))
+        assertTrue(outlined(MapStyle.FROST).isEmpty() && outlined(MapStyle.LCM).isEmpty())
+        assertTrue(outlined(MapStyle.ODIN, MapPaintOptions(outline = false)).isEmpty())
+        assertEquals(listOf(0xFF00FF00.toInt()), outlined(MapStyle.FROST, MapPaintOptions(outline = true, outlineColor = 0xFF00FF00.toInt())))
+        assertEquals(listOf(0xFF00FF00.toInt()), outlined(MapStyle.NA, MapPaintOptions(outlineColor = 0xFF00FF00.toInt())))
+    }
+
+    @Test
+    fun `Map Info takes its own background, outline and text color`() {
+        val options = MapPaintOptions(
+            totalSecrets = true,
+            infoBackground = 0xFF112233.toInt(),
+            infoOutline = true,
+            infoOutlineColor = 0xFF445566.toInt(),
+            infoTextColor = 0xFF778899.toInt(),
+        )
+        for (style in MapStyle.entries) {
+            val canvas = RecordingMapCanvas().also { MapPainter.paintInfo(it, style, FunnyMapLayout.sample.mapInfo, options) }
+            assertEquals(0xFF112233.toInt(), canvas.fills.first().color, "$style")
+            assertEquals(4, canvas.fills.count { it.color == 0xFF445566.toInt() }, "$style")
+            assertTrue(canvas.texts.isNotEmpty() && canvas.texts.all { it.color == 0xFF778899.toInt() }, "$style")
+        }
+        // With none chosen, it's the map's background, with no outline.
+        val plain = RecordingMapCanvas().also { MapPainter.paintInfo(it, MapStyle.ODIN, FunnyMapLayout.sample.mapInfo, MapPaintOptions(totalSecrets = true)) }
+        assertEquals(listOf(MapPainter.defaultBackgroundColor(MapStyle.ODIN)), plain.fills.map { it.color })
     }
 }

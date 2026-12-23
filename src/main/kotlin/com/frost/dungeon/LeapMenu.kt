@@ -19,9 +19,9 @@ import net.minecraft.world.item.Items
  * Leap Menu: draws Hypixel's Spirit Leap and Infinileap menus as a 2x2 grid of your teammates,
  * like NoammAddons' (CC0) - click one, or press 1 to 4, to leap to them.
  *
- * Who goes where comes from each player's class as [PartyClasses] remembers it, not as the tab
- * list shows it, so Hypixel's class bug can't shuffle the grid: a player only moves when they
- * pick a new class themselves. Clicks go through as a click on their head in the real menu, so
+ * Who goes where comes from each player's class on the tab list. With Fix Class Bug on, it's their
+ * class as [PartyClasses] remembers it instead, so Hypixel's class bug can't shuffle the grid: a
+ * player only moves when they pick a new class themselves. Clicks go through as a click on their head in the real menu, so
  * Leap Fix still works. Hooked in by [com.frost.mixin.ScreenMixin] and
  * [com.frost.mixin.AbstractContainerScreenMixin].
  */
@@ -77,13 +77,18 @@ object LeapMenu {
             val stack = menu.getSlot(slot).item
             if (stack.isEmpty || !stack.`is`(Items.PLAYER_HEAD)) return@mapNotNull null
             val name = LeapFixRules.targetName(stack.hoverName.string) ?: return@mapNotNull null
-            Corner(Teammate(name, PartyClasses.classOf(name), slot))
+            Corner(Teammate(name, classOf(name), slot))
         }
         val self = Minecraft.getInstance().player?.gameProfile?.name
-        val ownClass = self?.let(PartyClasses::classOf) ?: FunnyMap.ownClass()
+        val ownClass = self?.let(::classOf) ?: FunnyMap.ownClass()
         val sort = LeapMenuRules.Sort.entries.getOrElse(ModConfig.getLeapMenuSort()) { LeapMenuRules.Sort.CLASS }
         return LeapMenuRules.arrange(heads.map { it.teammate }, sort, ownClass).map { teammate -> heads.firstOrNull { it.teammate == teammate } }
     }
+
+    /** With Fix Class Bug, the class Frost remembers for [name], so Hypixel's class bug can't move
+     * them. Without it, the tab list's, like a normal leap menu. */
+    private fun classOf(name: String): String? =
+        if (ModConfig.isLeapMenuClassFixEnabled()) PartyClasses.classOf(name) ?: FunnyMap.tabClassOf(name) else FunnyMap.tabClassOf(name)
 
     private fun scale() = ModConfig.getLeapMenuScale() / 100f
 

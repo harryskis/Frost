@@ -59,13 +59,24 @@ object FunnyMapRenderer {
         fillCompletedRooms = ModConfig.isFillCompletedRoomsEnabled(),
         filledRoomTypes = ModConfig.getFilledRoomTypes(),
         fillColor = ModConfig.getFillCompletedColor(),
-        backgroundColor = ModConfig.getMapBackgroundColor(),
+        backgroundColor = ModConfig.getMapBackgroundOverride(),
         naRoomText = ModConfig.getNaRoomText(),
         showPrinces = ModConfig.isShowPrincesEnabled(),
         hidePrincesOnKill = ModConfig.isHidePrincesOnKillEnabled(),
         princeIconCenter = ModConfig.isPrinceIconCenter(),
         princeIconSize = ModConfig.getPrinceIconSize() / PERCENT,
         lRoomLabelCentered = ModConfig.isLRoomLabelCentered(),
+        roomColors = ModConfig.getMapRoomColors(),
+        outline = when (ModConfig.getMapOutlineMode()) {
+            1 -> true
+            2 -> false
+            else -> null
+        },
+        outlineColor = ModConfig.getMapOutlineOverride(),
+        infoBackground = ModConfig.getMapInfoBackgroundOverride(),
+        infoOutline = ModConfig.isMapInfoOutlineEnabled(),
+        infoOutlineColor = ModConfig.getMapInfoOutlineColor(),
+        infoTextColor = ModConfig.getMapInfoTextColor(),
     )
 
     /** The map's on-screen width at [scale]. */
@@ -83,7 +94,9 @@ object FunnyMapRenderer {
         val (x, y, scale) = ModConfig.getMapInfoPlacement() ?: run {
             val mapScale = ModConfig.getFunnyMapScale()
             val (mapX, mapY) = clampToScreen(ModConfig.getFunnyMapX(), ModConfig.getFunnyMapY(), mapScale, client)
-            Triple(mapX, mapY + scaledHeight(mapScale), mapScale)
+            // Just under the dungeon, which is shorter than the map on the smaller floors.
+            val dungeonHeight = ceil(MapPainter.extent(style(), FunnyMap.dungeonHeightInTiles()) * mapScale).toInt()
+            Triple(mapX, mapY + dungeonHeight, mapScale)
         }
         val (clampedX, clampedY) = clampInfo(x, y, scale, client)
         return Triple(clampedX, clampedY, scale)

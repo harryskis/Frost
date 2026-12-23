@@ -16,8 +16,10 @@ import net.minecraft.resources.Identifier
 
 /**
  * Blood Timer: from the moment the blood door opens, shows on screen how long it's been. "Tick
- * Time" (the default) is a plain stopwatch; "Real Time" counts the server's ticks instead, from
- * the ping packet Hypixel sends every server tick (see ClientCommonPacketListenerMixin). The
+ * Time" (the default) is a plain stopwatch; "Real Time" goes by the server's ticks instead, read
+ * from the world age in the time packet Hypixel sends once a second (see ClientPacketListenerMixin),
+ * which only goes up when the server ticks. Counting Hypixel's pings instead ran fast: it sends
+ * more than one a tick. The
  * Return to Blood warning comes a few seconds before the Kill Alert's time and the Kill Alert at
  * it, both by the same clock the timer shows, so each fires as the timer reaches it; then the
  * timer goes away.
@@ -30,10 +32,16 @@ object BloodTimer {
 
     val sampleText: String get() = BloodTimerRules.timerText(SAMPLE_SECONDS)
 
-    // When the blood door opened, by System.nanoTime - 0 while there's no timer - and the server
-    // ticks since.
+    // When the blood door opened, by System.nanoTime - 0 while there's no timer - and the world age
+    // then, null without a time packet to go by.
     private var openedAt = 0L
-    private var ticks = 0
+    private var openTicks: Double? = null
+    // What the timer last showed by the server's clock, so it never goes back.
+    private var shownSeconds = 0.0
+
+    // The last time packet. Set from the network thread as well as the main one.
+    @Volatile
+    private var lastWorldAge: BloodTimerRules.WorldAge? = null
     private var warned = false
     private var level: ClientLevel? = null
 
@@ -42,12 +50,11 @@ object BloodTimer {
         HudElementRegistry.addLast(HUD_ID) { context, _ -> draw(context) }
     }
 
-    /** One server tick, from the mixin - on the main thread. */
+    /** Every time packet's world age, from the mixin. It comes twice, off the main thread and on it,
+     * so only a new age counts, timed by the first. */
     @JvmStatic
-    fun onServerTick() {
-        if (openedAt == 0L) return
-        ticks++
-        check()
+    fun onTimePacket(gameTicks: Long) {
+        if (lastWorldAge?.ticks != gameTicks) lastWorldAge = BloodTimerRules.WorldAge(gameTicks, System.nanoTime())
     }
 
     /** Fed every chat line by Frost's own listener. */
@@ -55,7 +62,8 @@ object BloodTimer {
         if (!ModConfig.isBloodTimerEnabled() || !ChatParser.isBloodDoorOpenedMessage(text)) return
         if (BloodTimerRules.showsForClass(ModConfig.isBloodTimerMageOnly(), FunnyMap.ownClass())) {
             openedAt = System.nanoTime()
-            ticks = 0
+            openTicks = lastWorldAge?.let { BloodTimerRules.ticksAt(it, openedAt) }
+            shownSeconds = 0.0
             warned = false
         }
     }
@@ -65,6 +73,7 @@ object BloodTimer {
         if (client.level !== level) {
             level = client.level
             openedAt = 0L
+            lastWorldAge = null
         }
         if (openedAt == 0L) return
         if (!ModConfig.isBloodTimerEnabled()) {
@@ -76,7 +85,8 @@ object BloodTimer {
 
     private fun realSeconds(): Double = (System.nanoTime() - openedAt) / NANOS_PER_SECOND
 
-    private fun tickSeconds(): Double = BloodTimerRules.tickSeconds(ticks, realSeconds())
+    private fun tickSeconds(): Double =
+        BloodTimerRules.serverSeconds(openTicks, lastWorldAge, System.nanoTime(), realSeconds(), shownSeconds).also { shownSeconds = it }
 
     /** The time since blood opened by the chosen clock: what the timer shows and the alerts go by. */
     private fun seconds(): Double = if (ModConfig.isBloodTimerServerTicks()) tickSeconds() else realSeconds()

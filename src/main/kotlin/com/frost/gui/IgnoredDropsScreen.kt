@@ -94,6 +94,10 @@ class IgnoredDropsScreen(private val parent: Screen?) : Screen(Component.literal
 
         override fun getRowWidth(): Int = CARD_WIDTH - SCROLLBAR_ROOM
 
+        // Vanilla puts the bar just past the rows, which here is past the list's own right edge, where
+        // it can't be clicked. Inside the edge it can be dragged.
+        override fun scrollBarX(): Int = right - scrollbarWidth()
+
         fun show(drops: List<String>) {
             replaceEntries(drops.map(::DropEntry))
             setScrollAmount(0.0)

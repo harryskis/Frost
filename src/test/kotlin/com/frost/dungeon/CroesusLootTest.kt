@@ -14,6 +14,7 @@ class CroesusLootTest {
             "ENCHANTMENT_FEATHER_FALLING_6" to 50_000.0,
             "ESSENCE_WITHER" to 2_500.0,
             "SHARD_WITHER" to 380_000.0,
+            "SHARD_BONZO" to 20_000.0,
             "RECOMBOBULATOR_3000" to 6_000_000.0,
             "LVL_1_LEGENDARY_SPIRIT" to 5_400_000.0,
             "LVL_1_EPIC_SPIRIT" to 4_900_000.0,
@@ -75,6 +76,25 @@ class CroesusLootTest {
         assertEquals("Wither Essence", CroesusDrops.dropName("Wither Essence x20"))
         assertEquals("Enchanted Book (Legion I)", CroesusDrops.dropName("Enchanted Book (Legion I)"))
         assertEquals("[Lvl 1] Spirit", CroesusDrops.dropName("[Lvl 1] Spirit"))
+    }
+
+    @Test
+    fun `any shard is priced by its SHARD_ ID, even one that isn't listed`() {
+        assertEquals(20_000.0, CroesusLoot.lineValue(line("Bonzo Shard"), prices))
+        assertEquals(40_000.0, CroesusLoot.lineValue(line("Bonzo Shard x2"), prices))
+    }
+
+    @Test
+    fun `a pet drop goes by its rarity, so an Epic and a Legendary Spirit can be ignored apart`() {
+        val legendary = line("[Lvl 1] Spirit", "§7[Lvl 1] §6Spirit")
+        val epic = line("[Lvl 1] Spirit", "§7[Lvl 1] §5Spirit")
+        assertEquals(CroesusDrops.SPIRIT_LEGENDARY, CroesusDrops.dropName(legendary))
+        assertEquals(CroesusDrops.SPIRIT_EPIC, CroesusDrops.dropName(epic))
+        assertEquals("Wither Essence", CroesusDrops.dropName(line("Wither Essence x20")))
+        val chest = CroesusLoot.Chest(10, "Bedrock", listOf(legendary, epic), 0, needsKey = false, opened = false)
+        assertEquals(4_900_000L, CroesusLoot.price(chest, prices, ignored = setOf(CroesusDrops.SPIRIT_LEGENDARY)).first?.value)
+        // One saved before the split counts for both.
+        assertEquals(0L, CroesusLoot.price(chest, prices, ignored = setOf(CroesusDrops.OLD_SPIRIT)).first?.value)
     }
 
     @Test

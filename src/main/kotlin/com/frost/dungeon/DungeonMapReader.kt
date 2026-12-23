@@ -23,6 +23,15 @@ object DungeonMapReader {
 
     data class PixelLayout(val roomSize: Int, val startX: Int, val startZ: Int) {
         val pitch: Int get() = roomSize + CELL_GAP
+
+        /** How many tiles across and down the dungeon is: the map centers it, so its margins say how much
+         * of the 6x6 grid it fills - 4x4 for Entrance, 4x5 for Floor 1, 5x5 for 2 and 3, 6x5 for 4 and 6x6
+         * from 5 up. */
+        val columns: Int get() = tilesAcross(startX)
+        val rows: Int get() = tilesAcross(startZ)
+
+        private fun tilesAcross(margin: Int): Int =
+            ((MAP_SIZE - 2 * margin + CELL_GAP) / pitch).coerceIn(1, FunnyMapLayout.GRID_SIZE)
     }
 
     /** Measures the map's layout, or null if this isn't a dungeon map with an entrance yet. A

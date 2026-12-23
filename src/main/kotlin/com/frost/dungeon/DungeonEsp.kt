@@ -56,7 +56,8 @@ object DungeonEsp {
     private fun onFrame() {
         val client = Minecraft.getInstance()
         if (client.level == null || !FunnyMap.inCatacombs) return
-        val doors = if (ModConfig.isFairyDoorEspEnabled()) FunnyMap.fairyExitDoors else emptyList()
+        val showDoors = ModConfig.isFairyDoorEspEnabled() && (!ModConfig.isFairyDoorEspNearOnly() || FunnyMap.isNearFairy())
+        val doors = if (showDoors) FunnyMap.fairyExitDoors else emptyList()
         if (starMobs.isEmpty() && doors.isEmpty()) return
         val partialTick = client.deltaTracker.getGameTimeDeltaPartialTick(false)
         val color = ModConfig.getStarMobEspColor()
@@ -67,7 +68,12 @@ object DungeonEsp {
         } else {
             GizmoStyle.stroke(color, STROKE_WIDTH)
         }
-        val doorStyle = GizmoStyle.strokeAndFill(FAIRY_DOOR_STROKE, STROKE_WIDTH, FAIRY_DOOR_FILL)
+        val doorWidth = ModConfig.getFairyDoorEspWidth().toFloat()
+        val doorStyle = if (ModConfig.isFairyDoorEspFilled()) {
+            GizmoStyle.strokeAndFill(ModConfig.getFairyDoorEspOutlineColor(), doorWidth, ModConfig.getFairyDoorEspFillColor())
+        } else {
+            GizmoStyle.stroke(ModConfig.getFairyDoorEspOutlineColor(), doorWidth)
+        }
         // See AimAssist for why this is explicitly scoped to the renderer's per-frame collector.
         client.levelRenderer.collectPerFrameRenderThreadGizmos().use {
             for (mob in starMobs) {

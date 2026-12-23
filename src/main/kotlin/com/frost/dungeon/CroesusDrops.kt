@@ -12,6 +12,11 @@ package com.frost.dungeon
 object CroesusDrops {
     private val AMOUNT = Regex("^(.+) x[\\d,]+$")
 
+    // The Spirit pet as it was listed before it was split by rarity, and the two it became.
+    const val OLD_SPIRIT = "[Lvl 1] Spirit"
+    const val SPIRIT_EPIC = "[Lvl 1] Spirit (Epic)"
+    const val SPIRIT_LEGENDARY = "[Lvl 1] Spirit (Legendary)"
+
     private fun book(name: String) = "Enchanted Book ($name)"
 
     val KNOWN: List<String> = listOf(
@@ -25,7 +30,7 @@ object CroesusDrops {
         "Bonzo's Staff", "Bonzo's Mask", "Red Nose",
         "Scarf's Studies",
         "Adaptive Blade", "Adaptive Helmet", "Adaptive Chestplate", "Adaptive Leggings", "Adaptive Boots",
-        "[Lvl 1] Spirit", "Spirit Wing", "Spirit Bone", "Spirit Sword",
+        SPIRIT_EPIC, SPIRIT_LEGENDARY, "Spirit Wing", "Spirit Bone", "Spirit Sword",
         "Shadow Assassin Helmet", "Shadow Assassin Chestplate", "Shadow Assassin Leggings", "Shadow Assassin Boots",
         "Shadow Fury", "Last Breath", "Livid Dagger", "Warped Stone", "Dark Orb", "Livid Dye",
         "Giant's Sword", "Precursor Eye", "Ancient Rose", "Summoning Ring", "Fel Skull", "Necromancer Sword", "Giant Tooth",
@@ -34,8 +39,16 @@ object CroesusDrops {
         "Wither Blood", "Wither Catalyst", "Precursor Gear", "Wither Cloak Sword", "Necron Dye",
         "Wither Helmet", "Wither Chestplate", "Wither Leggings", "Wither Boots",
         "Shiny Wither Helmet", "Shiny Wither Chestplate", "Shiny Wither Leggings", "Shiny Wither Boots",
-        "Wither Shard", "Thorn Shard", "Scarf Shard", "Apex Dragon Shard", "Power Dragon Shard",
+        "Wither Shard", "Thorn Shard", "Scarf Shard", "Bonzo Shard", "Apex Dragon Shard", "Power Dragon Shard",
     )
+
+    /** A loot line's drop name. A pet has its rarity after it, like "[Lvl 1] Spirit (Legendary)", since
+     * an Epic and a Legendary one sell for different amounts. */
+    fun dropName(line: CroesusLoot.LootLine): String {
+        val name = dropName(line.plain)
+        val tier = CroesusLoot.petTier(line) ?: return name
+        return "$name (${tier.lowercase().replaceFirstChar(Char::uppercase)})"
+    }
 
     /** A loot line's drop name, without the amount some show, like "Wither Essence x20". */
     fun dropName(line: String): String {

@@ -96,6 +96,15 @@ object FunnyMap {
     var fairyExitDoors: List<MapGap> = emptyList()
         private set
 
+    // The fairy room and the room before it, for Fairy Door ESP's Only Near Fairy.
+    private var fairyApproach: Set<GridPos> = emptySet()
+
+    /** Whether you're in the fairy room or the room you reach it from. */
+    fun isNearFairy(): Boolean {
+        val player = Minecraft.getInstance().player ?: return false
+        return tileAt(player.x, player.z) in fairyApproach
+    }
+
     private var mapLayout: DungeonMapReader.PixelLayout? = null
     private var scannedLevel: ClientLevel? = null
     private var tickCounter = 0
@@ -150,7 +159,7 @@ object FunnyMap {
 
     /** Fed the in-game map by Frost's own polling, whenever it has it. */
     fun onDungeonMap(colors: ByteArray, decorations: Iterable<MapDecoration>) {
-        if (!ModConfig.isFunnyMapEnabled() || !inCatacombs) return
+        if (!mapOrInfoEnabled() || !inCatacombs) return
         val layout = mapLayout ?: DungeonMapReader.findLayout(colors)?.also { mapLayout = it } ?: return
         teammateMarkers = matchMarkers(decorations, layout)
         opened += DungeonMapReader.openedTiles(colors, layout)
@@ -186,7 +195,13 @@ object FunnyMap {
 
     /** The local player's dungeon class, like "Mage", from the tab list - null until it's been read. */
     /** Whether the tab list shows [name] as dead. */
+    /** Whether you're in the dungeon on your own, by the tab list's party. */
+    fun isSolo(): Boolean = partyNames.size == 1
+
     fun isDead(name: String): Boolean = name in partyNames && name !in aliveParty
+
+    /** [name]'s class as the tab list shows it right now. */
+    fun tabClassOf(name: String): String? = partyClasses[name]
 
     fun ownClass(): String? = Minecraft.getInstance().player?.gameProfile?.name?.let { partyClasses[it] }
 
@@ -202,7 +217,7 @@ object FunnyMap {
      * total agrees, since the bar can lag a moment behind when crossing into a new room.
      */
     fun onActionBar(text: String) {
-        if (!ModConfig.isFunnyMapEnabled() || !inCatacombs) return
+        if (!mapOrInfoEnabled() || !inCatacombs) return
         val (found, total) = ActionBarParser.parseRoomSecrets(text) ?: return
         val player = Minecraft.getInstance().player ?: return
         val room = rooms[GridPos(FunnyMapLayout.worldToTile(player.x), FunnyMapLayout.worldToTile(player.z))] ?: return
@@ -298,6 +313,7 @@ object FunnyMap {
             bloodDoorOpened = false
             princeKilled = false
             fairyExitDoors = emptyList()
+            fairyApproach = emptySet()
             loadedGaps.clear()
             joinedGaps.clear()
             mapWalls = emptySet()
@@ -316,7 +332,7 @@ object FunnyMap {
         val mapEnabled = ModConfig.isFunnyMapEnabled()
         if (mapEnabled) updateStarMobs(level, client)
         // Instaclear Detection, Puzzle Done Messages and Room PB only need it for room names.
-        if (!mapEnabled && !ModConfig.isFairyDoorEspEnabled() && !isBloodRushAlertActive() && !ModConfig.isInstaclearEnabled() && !ModConfig.isPuzzleDoneEnabled() && !ModConfig.isRoomPbEnabled()) return
+        if (!mapOrInfoEnabled() && !ModConfig.isFairyDoorEspEnabled() && !isBloodRushAlertActive() && !ModConfig.isInstaclearEnabled() && !ModConfig.isPuzzleDoneEnabled() && !ModConfig.isRoomPbEnabled()) return
         if (++tickCounter % SCAN_INTERVAL_TICKS != 0) return
         scan(level)
         // Once the real map is available it's the authority - a dead teammate's ghost can fly
@@ -379,6 +395,7 @@ object FunnyMap {
         layoutRooms = FunnyMapLayout.withInferredTiles(sharedRooms + completedLs, joinedGaps, unknownGaps)
         bloodRush = FunnyMapLayout.bloodRushPath(layoutRooms, doors, unknownGaps)
         fairyExitDoors = FunnyMapLayout.fairyExitDoors(layoutRooms, doors).filter { isWitherDoorClosed(level, it) }
+        fairyApproach = FunnyMapLayout.fairyApproachTiles(layoutRooms, doors)
         if (isBloodRushAlertActive() && !bloodDoorOpened) {
             BloodRushAlert.update(layoutRooms, doors, unknownGaps)
         }
@@ -436,8 +453,11 @@ object FunnyMap {
     private fun columnHasBlocks(chunk: LevelChunk, x: Int, z: Int): Boolean =
         (COLUMN_TOP_Y downTo COLUMN_BOTTOM_Y).any { y -> !chunk.getBlockState(BlockPos(x, y, z)).isAir }
 
+    /** Map Info is its own feature, but reads the same scan, so either one keeps the map tracked. */
+    private fun mapOrInfoEnabled() = ModConfig.isFunnyMapEnabled() || ModConfig.isTotalSecretsEnabled()
+
     private fun drawHud(context: GuiGraphicsExtractor, partialTick: Float) {
-        if (!ModConfig.isFunnyMapEnabled() || !inCatacombs) return
+        if (!mapOrInfoEnabled() || !inCatacombs) return
         val client = Minecraft.getInstance()
         // The move screen draws its own copy at the position being dragged.
         if (client.gui.screen() is FunnyMapMoveScreen || client.gui.screen() is HudEditScreen) return
@@ -453,11 +473,13 @@ object FunnyMap {
         val scale = ModConfig.getFunnyMapScale()
         val (x, y) = FunnyMapRenderer.clampToScreen(ModConfig.getFunnyMapX(), ModConfig.getFunnyMapY(), scale, client)
         val current = snapshot()
-        FunnyMapRenderer.draw(context, client.font, x, y, scale, current)
+        val mapShown = ModConfig.isFunnyMapEnabled()
+        if (mapShown) FunnyMapRenderer.draw(context, client.font, x, y, scale, current)
         if (ModConfig.isTotalSecretsEnabled()) {
             val (infoX, infoY, infoScale) = FunnyMapRenderer.infoPlacement(client)
             FunnyMapRenderer.drawInfo(context, client.font, infoX, infoY, infoScale, current.mapInfo)
         }
+        if (!mapShown) return
         if (ModConfig.isFunnyModeEnabled()) FunnyMapRenderer.drawStarMobs(context, x, y, scale, starMobs)
         val party = FunnyMapRenderer.Party(partyNames, teammateMarkers, partyClasses, ModConfig.getMapStyle().namesWhileLeaping && isLeaping(client))
         FunnyMapRenderer.drawPlayers(context, client.font, x, y, scale, level, player, party, partialTick)
@@ -485,13 +507,20 @@ object FunnyMap {
             princeKilled,
         )
         val funny = ModConfig.isFunnyModeEnabled()
-        val shown = if (funny) full else FunnyMapLayout.legitView(full)
+        val shown = (if (funny) full else FunnyMapLayout.legitView(full)).copy(columns = dungeonColumns(), rows = dungeonRows())
         if (!withInfo) return shown
         // The secret total is only certain from the rooms once the map shows every one of them.
         val allKnown = FunnyMapLayout.allRoomsKnown(shownRooms, doors, loadedGaps) && shown.rooms.keys == shownRooms.keys
         val puzzles = if (funny) shown.rooms.values.filter { it.type == "PUZZLE" }.map { it.name }.distinct() else emptyList()
         return shown.copy(mapInfo = MapInfo.data(teamSecrets, secretsPercent, shown.rooms.values, allKnown, puzzles, princeKilled))
     }
+
+    // The dungeon's size from the in-game map, and never smaller than the rooms found so far.
+    private fun dungeonColumns(): Int = maxOf(mapLayout?.columns ?: FunnyMapLayout.GRID_SIZE, (layoutRooms.keys.maxOfOrNull { it.x } ?: -1) + 1)
+    private fun dungeonRows(): Int = maxOf(mapLayout?.rows ?: FunnyMapLayout.GRID_SIZE, (layoutRooms.keys.maxOfOrNull { it.z } ?: -1) + 1)
+
+    /** The dungeon's height in tiles, for placing the Map Info just under it. */
+    fun dungeonHeightInTiles(): Int = dungeonRows()
 
     /** The run's score as the Map Info works it out, whether or not the Map Info is shown - or null
      * before anything's been scanned. */

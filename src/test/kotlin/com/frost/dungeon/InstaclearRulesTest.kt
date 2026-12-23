@@ -55,10 +55,16 @@ class InstaclearRulesTest {
     }
 
     @Test
-    fun `a restart waits out the 30 seconds from the later of entering and loading in`() {
+    fun `a restart comes 30 seconds after the entered message, or after loading in without one`() {
         val entered = 100_000L
-        assertEquals(entered + 31_000L, InstaclearRules.restartAt(entered, entered - 3_000L, entered + 20_000L))
-        assertEquals(entered + 34_000L, InstaclearRules.restartAt(entered, entered + 3_000L, entered + 20_000L))
+        // The message before loading in, or after it: either way 30 seconds from the message.
+        assertEquals(entered + 30_000L, InstaclearRules.restartAt(entered, entered + 3_000L, entered + 20_000L))
+        assertEquals(entered + 30_000L, InstaclearRules.restartAt(entered, entered - 3_000L, entered + 20_000L))
+        // Never in the past.
         assertEquals(entered + 45_000L, InstaclearRules.restartAt(entered, entered, entered + 45_000L))
+        // A message from the run before is ignored, as is none at all.
+        val joined = entered + 300_000L
+        assertEquals(joined + 30_000L, InstaclearRules.restartAt(entered, joined, joined))
+        assertEquals(joined + 30_000L, InstaclearRules.restartAt(0L, joined, joined))
     }
 }

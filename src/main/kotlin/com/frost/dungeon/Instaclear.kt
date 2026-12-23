@@ -119,7 +119,10 @@ object Instaclear {
         val instance = restartInstance
         restartAt = 0L
         restartInstance = null
-        if (instance != null && ModConfig.isAutoRestartOnInstaclearEnabled()) client.player?.connection?.sendCommand("joininstance $instance")
+        if (instance != null && ModConfig.isAutoRestartOnInstaclearEnabled()) {
+            client.player?.connection?.sendCommand("joininstance $instance")
+            RequeueWarp.arm()
+        }
     }
 
     private fun tell(text: String) {

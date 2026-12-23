@@ -148,4 +148,14 @@ class DungeonMapReaderTest {
         // Nothing opened on the map, nothing to go by.
         assertEquals(emptySet(), DungeonMapReader.walls(mapWith(layout, GridPos(1, 5) to gray), layout))
     }
+
+    @Test
+    fun `the map's margins say how many tiles the dungeon is across and down`() {
+        fun size(roomSize: Int, startX: Int, startZ: Int) = DungeonMapReader.PixelLayout(roomSize, startX, startZ).let { it.columns to it.rows }
+        assertEquals(4 to 4, size(18, 22, 22)) // Entrance
+        assertEquals(4 to 5, size(18, 22, 11)) // Floor 1
+        assertEquals(5 to 5, size(18, 11, 11)) // Floors 2 and 3
+        assertEquals(6 to 5, size(16, 5, 16)) // Floor 4
+        assertEquals(6 to 6, size(16, 5, 5)) // Floors 5 to 7
+    }
 }

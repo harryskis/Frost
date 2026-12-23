@@ -73,23 +73,22 @@ Any on-screen text Frost draws can be moved, resized and recolored from that fea
 <summary>Map settings</summary>
 
 - **Map Style**: Frost's own look, or the look of NoammAddons (**NA**), **Odin** or LegitCatMod (**LCM**), with each mod's colors, borders, doors, checkmarks and heads.
-- **NA Text**: what the NA style writes on rooms (checkmarks, secrets, names, or names and secrets).
-- **L Room Names**: put an L room's name between its two side-by-side tiles or on its corner.
-- **Show Princes**: a crown on every room a prince can be in.
+- **Room Text**: **Text Size**, **NA Text** (what the NA style writes on rooms), **Limit Room Names** (shrink long names), **L Room Names** (between an L room's two side-by-side tiles or on its corner) and **Special Room Names** (hide the names of blood, fairy, entrance, miniboss or trap rooms).
+- **Colors**: the **Background** (in any Map Style; it covers only as much of the map as the dungeon takes up, so smaller floors get a smaller box), and a color for each room type: Normal, Rare, Entrance, Blood, Fairy, Miniboss, Puzzle and Trap. Each starts as the Map Style's own color. **Reset Room Colors** puts them all back. **Map Outline** sets the border around the map: **Style's Own** (Odin's black and NA's white), **Always** or **Never**, in an **Outline Color** of your choice.
+- **Completed Rooms**: **Fill Completed Rooms**, its **Fill Color** and **Filled Room Types**.
+- **Heads & Markers**: **Player Head Size**, the **Blood Rush Path** (a line showing the way to the blood door until it opens) and **Show Princes** (a crown on every room a prince can be in).
   - Choose **Top Left** or **Center** and set the **Crown Size**.
   - **Hide on Kill** clears the crowns once a prince dies.
-- **Blood Rush Path**: a line showing the way to the blood door until it opens.
-- **Map Info**: lines under the map, like Odin's Map Info. Move it apart from the map with `/ft edithud`.
-  - **Secrets: x - y - z**: found (red), still needed for 300 score (yellow), and the dungeon's total (blue). A **?** after the total means only some of the dungeon's rooms are on the map so far. It goes once the tab list's percent confirms the total, or every room is on the map.
-  - **Score**, worked out the way NoammAddons does.
-  - **Bonus: M | P | xB | xC**: Mimic (floors 6 and 7), Prince, Bats (one per player who kills one) and Crypts (up to 5), green once done. Then **Deaths**.
-  - **Puzzles Line** (toggle): each puzzle's short name, red until done and green after. In Legit, a puzzle is ??? until it's found.
-- **300 Score Portal**: lights the blood room's portal to the boss up in Frost blue the moment the run reaches 300 score, by the Map Info's score.
-- **Limit Room Names** and **Special Room Names**: shrink long names, and hide the names of blood, fairy, entrance, miniboss or trap rooms.
-- **Fill Completed Rooms**, **Filled Room Types**, **Fill Color** and **Background Color**.
-- **Player Head Size** and **Room Text Size**.
 
 </details>
+
+**Map Info**: lines under the map, like Odin's Map Info. It's its own feature, so it works with Dungeon Map off too. **Move Map Info** (or `/ft edithud`) moves it apart from the map.
+- **Secrets: x - y - z**: found (red), still needed for 300 score (yellow), and the dungeon's total (blue). A **?** after the total means only some of the dungeon's rooms are on the map so far. It goes once the tab list's percent confirms the total, or every room is on the map.
+- **Score**, worked out the way NoammAddons does.
+- **Bonus: M | P | xB | xC**: Mimic (floors 6 and 7), Prince, Bats (one per player who kills one) and Crypts (up to 5), green once done. Then **Deaths**.
+- **Puzzles Line** (toggle): each puzzle's short name, red until done and green after. In Legit, a puzzle is ??? until it's found.
+- **300 Score Portal**: lights the blood room's portal to the boss up in Frost blue the moment the run reaches 300 score, by the Map Info's score.
+- **Look**: its **Background** (the map's own until you pick another), an **Outline** and its **Outline Color**, and the **Text Color** of its labels.
 
 **Funny Map**: shows every room before it's discovered, read from the world itself and dimmed until someone opens it.
 - Only rooms your client has loaded can show, so far-away rooms fill in as you get closer.
@@ -98,7 +97,7 @@ Any on-screen text Frost draws can be moved, resized and recolored from that fea
 
 **Map Cycle Helper**: helps you find a dungeon with a short blood rush, read from the world before anything's opened.
 - **2 Room**, **Possible 2 Room**, **3 Room** and **Possible 3 Room** each show a big alert ("2 ROOMS", "3 ROOMS?"...) when that kind of blood rush turns up. "Possible" means the part of the dungeon that hasn't loaded yet could still make it that short.
-- **Map Cycle** queues the same floor again as soon as Hypixel's 30 seconds between runs are up, over and over, until one of those blood rushes turns up. It keeps checking as you walk around and load more of the map, and never leaves a run that's started.
+- **Map Cycle** queues the same floor again 30 seconds after the "entered The Catacombs" message, when Hypixel lets you, and clicks the re-queue button in chat and the floor in the menu it opens. It goes over and over until one of those blood rushes turns up. It keeps checking as you walk around and load more of the map, and never leaves a run that's started, unless you're solo.
 - **Announce Blood Rush** tells your party the rooms, like `Blood Rush: Hallway / Cathedral (2)`, or `Blood Rush: Red Blue / Pit / ? (Possible 3 room)` while part of it hasn't loaded.
 - **Auto Party** saves your last full party from a dungeon. Press the **Party Key** to invite them all with one `/p`, or set your own **Party Command** instead; once everyone has joined, it warps the party 2 seconds later.
 
@@ -142,7 +141,7 @@ Any room not listed is worth **1**. `/frost roomweights reset` restores these.
 
 **Instaclear Detection**: shows "Instacleared" when a blood rush room is opened before its mobs spawned. That room clears at once and its key never drops.
 - It can also tell your party `[Frost] <Room> Instacleared`.
-- **Auto Restart on IC** queues the same floor again once Hypixel's 30-second cooldown is over (party leader only).
+- **Auto Restart on IC** queues the same floor again 30 seconds after the "entered The Catacombs" message, then clicks the re-queue button in chat and the floor in the menu it opens (party leader only).
 
 **Blood Timer**: once the blood door opens, shows how long it's been. **Tick Time** (the default) is a stopwatch from the moment blood opens; **Real Time** counts the server's ticks, so it slows down with lag.
 - **Kill Alert** ("Kill Mobs!") fires once the **Kill Alert Time** (10 to 30 seconds, 20 by default) has passed, then the timer disappears.
@@ -156,13 +155,13 @@ Each alert's message, color, position, size, duration and sound can be changed, 
 
 - **Aim Assist**: a light, adjustable pull toward Odin's etherwarp waypoints. It only works while you're sneaking with an Aspect of the Void, and needs Odin's Dungeon Waypoints turned on.
 - **Leap Menu**: shows the Spirit Leap and Infinileap menus as a 2x2 grid of your teammates, like NoammAddons'. Click one, or press 1 to 4, to leap to them.
-  - **Fixes the class bug.** Frost remembers everyone's class for your party, so when Hypixel swaps classes around before a run, nobody moves. A class only changes when that player picks a new one ("Steve selected the Mage Class!"). When someone leaves, whoever joins next takes their class.
+  - **Fix Class Bug** (off by default): Frost remembers everyone's class for your party, so when Hypixel swaps classes around before a run, nobody moves. A class only changes when that player picks a new one ("Steve selected the Mage Class!"). When someone leaves, whoever joins next takes their class. Off, it goes by the tab list's classes like a normal leap menu.
   - **Leap Order**: A-Z Class (the default), A-Z Name, Odin Sorting or No Sorting. Also **Menu Scale**, **Leap Keybinds** and **Announce Leap**.
   - `/ft classes` lists the classes it remembers. `/ft class <name> <class>` fixes one, and `/ft class reset` forgets them all.
   - **Leap Fix** (Cheat mode): after a spirit leap, turns you to face where the player you leaped to was looking. Port of RSM's Rotate Fix. It works from Hypixel's own leap menu too.
 - **Glass Doors**: makes the entrance door (and optionally wither doors) see-through on your screen. They still block you and open normally.
 - **Star Mob ESP**: highlights starred mobs through walls, as an outline or a filled box, in your chosen color.
-- **Fairy Door ESP**: highlights the wither door out of the fairy room through walls.
+- **Fairy Door ESP**: highlights the wither door out of the fairy room through walls. Choose **Outline** or **Filled Outline**, the **Outline Width**, and the **Outline Color** and **Fill Color**. **Only Near Fairy**, on by default, shows it only while you're in the fairy room or the room before it.
 - **M5 Auto Ult**: as Healer or Tank, uses your ultimate about 10 seconds into the M5 boss.
 
 ### Party
@@ -190,15 +189,18 @@ Each alert's message, color, position, size, duration and sound can be changed, 
 ### Croesus
 
 **Croesus**: a movable HUD showing `Unopened Chests: xx/60`, with a big red warning at 55 or more.
+- **HUD Look**: the **Label** (Unopened Chests, Croesus, Chests or just the count), **HUD Scale**, **Text Color**, **Text Shadow**, a **Background** and its color, **Warn At** (how many chests turn it to the **Warning Color**) and the on-screen **Warning Alert**.
 
-**Auto Croesus**: claims your run chests for you. Stand next to Croesus and open its menu.
+**Auto Croesus**: claims your run chests for you. Stand next to Croesus, open its menu, and click **Start** on the panel beside it.
 - It works from your oldest run to your newest.
 - In each run it opens the most profitable chest, using live Bazaar and lowest-BIN prices.
 - **Click Delay** sets the wait between clicks. **Random Delay** adds a random extra wait to each click, up to **Random Delay Max** (1-500ms).
 - **Use Dungeon Chest Key** also opens the second chest when it's worth more than a key plus your **Key Profit Threshold**.
+- The panel's **Kismet** toggle rerolls each run's Bedrock chest once with a Kismet Feather, unless it's already worth your **Kismet Keep Above** (5M by default). It's off every time you open the menu, so feathers aren't used by accident.
 - **Ignored Drops** counts the drops you choose as worthless (handy on ironman). **Use Ignored Drops** turns that list on or off without clearing it.
+  - The Spirit pet is listed twice, as Epic and Legendary, since they sell for different amounts.
 - It stops with a sound and an alert on a Livid Dye, so you can open that chest yourself. It also skips runs with loot it can't price.
-- Closing the menu stops it.
+- Clicking **Stop** or closing the menu stops it.
 
 ### Quality of life
 

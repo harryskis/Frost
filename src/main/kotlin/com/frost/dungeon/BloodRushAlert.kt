@@ -61,6 +61,9 @@ object BloodRushAlert {
     /** Fed by Frost's own scoreboard polling and chat listener. Clears anything still on screen. */
     fun onRunStarted() {
         if (System.currentTimeMillis() - resetAt < STALE_SIDEBAR_MILLIS) return
+        // Solo there's nobody to leave behind, so a started run can still be cycled away from: the
+        // alerts keep checking the map, and Map Cycle keeps queueing until one stops it.
+        if (FunnyMap.isSolo()) return
         runStarted = true
         showUntil = 0
         MapCycle.onRunStarted()

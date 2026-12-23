@@ -1,5 +1,6 @@
 package com.frost.mixin;
 
+import com.frost.dungeon.BloodTimer;
 import com.frost.dungeon.LagTime;
 import com.frost.dungeon.LeapFix;
 import net.minecraft.client.multiplayer.ClientPacketListener;

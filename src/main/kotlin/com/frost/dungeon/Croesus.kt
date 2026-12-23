@@ -1,6 +1,7 @@
 package com.frost.dungeon
 
 import com.frost.Frost
+import com.frost.config.CROESUS_CHEST_LIMIT
 import com.frost.config.ModConfig
 import com.frost.gui.BigAlert
 import com.frost.gui.CroesusHudMoveScreen
@@ -22,14 +23,16 @@ import kotlin.math.ceil
 object Croesus {
     private val HUD_ID = Identifier.fromNamespaceAndPath(Frost.MOD_ID, "croesus")
 
-    private const val CHEST_LIMIT = 60
-    private const val WARNING_THRESHOLD = 55
+    private const val CHEST_LIMIT = CROESUS_CHEST_LIMIT
+
+    /** What the chest count can say before the count, in ModConfig.croesusHudLabel's order. */
+    val LABELS = listOf("Unopened Chests: ", "Croesus: ", "Chests: ", "")
+
+    // Room around the text when it has a background.
+    private const val BACKGROUND_PADDING = 2
 
     // Long enough to notice, without sitting over the crosshair for a whole run.
     private const val WARNING_MILLIS = 5000L
-
-    private val TEXT = 0xFFFFFFFF.toInt()
-    private val WARNING_RED = 0xFFFF2020.toInt()
 
     private var warningUntil = 0L
     private var lastLevel: ClientLevel? = null
@@ -60,7 +63,7 @@ object Croesus {
         val previous = ModConfig.getCroesusChests()
         if (count == previous) return
         ModConfig.setCroesusChests(count)
-        if (count < WARNING_THRESHOLD) warningUntil = 0 else if (count > previous) startWarning()
+        if (count < ModConfig.getCroesusWarningAt()) warningUntil = 0 else if (count > previous) startWarning()
     }
 
     private fun startWarning() {
@@ -74,16 +77,19 @@ object Croesus {
         if (level === lastLevel) return
         lastLevel = level
         runCountedThisLevel = false
-        if (level != null && ModConfig.isCroesusEnabled() && ModConfig.getCroesusChests() >= WARNING_THRESHOLD) startWarning()
+        if (level != null && ModConfig.isCroesusEnabled() && ModConfig.getCroesusChests() >= ModConfig.getCroesusWarningAt()) startWarning()
     }
 
     /** The HUD's text. The count reads "?" until the Dungeon Hub has been visited once. */
     fun hudText(): String {
         val count = ModConfig.getCroesusChests()
-        return "Unopened Chests: ${if (count < 0) "?" else count}/$CHEST_LIMIT"
+        val label = LABELS.getOrElse(ModConfig.getCroesusHudLabel()) { LABELS[0] }
+        return "$label${if (count < 0) "?" else count}/$CHEST_LIMIT"
     }
 
-    private fun hudColor() = if (ModConfig.getCroesusChests() >= WARNING_THRESHOLD) WARNING_RED else TEXT
+    private fun hudColor() = if (ModConfig.getCroesusChests() >= ModConfig.getCroesusWarningAt()) ModConfig.getCroesusWarningColor() else ModConfig.getCroesusHudColor()
+
+    private fun padding() = if (ModConfig.isCroesusHudBackgroundEnabled()) BACKGROUND_PADDING else 0
 
     /** Keeps the HUD fully on screen, including after the window or GUI scale shrinks. */
     fun clampHud(x: Int, y: Int, client: Minecraft, scale: Float = ModConfig.getCroesusHudScale()): Pair<Int, Int> {
@@ -96,14 +102,18 @@ object Croesus {
     /** How big the HUD is on screen at [scale]. */
     fun hudSize(scale: Float): Pair<Int, Int> {
         val font = Minecraft.getInstance().font
-        return ceil(font.width(hudText()) * scale).toInt() to ceil(font.lineHeight * scale).toInt()
+        val pad = padding() * 2
+        return ceil((font.width(hudText()) + pad) * scale).toInt() to ceil((font.lineHeight + pad) * scale).toInt()
     }
 
     fun drawHudAt(context: GuiGraphicsExtractor, x: Int, y: Int, scale: Float = ModConfig.getCroesusHudScale()) {
         context.pose().pushMatrix()
         context.pose().translate(x.toFloat(), y.toFloat())
         context.pose().scale(scale, scale)
-        context.text(Minecraft.getInstance().font, hudText(), 0, 0, hudColor())
+        val font = Minecraft.getInstance().font
+        val pad = padding()
+        if (pad > 0) context.fill(0, 0, font.width(hudText()) + pad * 2, font.lineHeight + pad * 2, ModConfig.getCroesusHudBackgroundColor())
+        context.text(font, hudText(), pad, pad, hudColor(), ModConfig.isCroesusHudShadowEnabled())
         context.pose().popMatrix()
     }
 
@@ -115,8 +125,8 @@ object Croesus {
             val (x, y) = clampHud(ModConfig.getCroesusHudX(), ModConfig.getCroesusHudY(), client)
             drawHudAt(context, x, y)
         }
-        if (System.currentTimeMillis() < warningUntil) {
-            BigAlert.draw(context, "${ModConfig.getCroesusChests()}/$CHEST_LIMIT Unopened Chests!", WARNING_RED)
+        if (ModConfig.isCroesusWarningAlertEnabled() && System.currentTimeMillis() < warningUntil) {
+            BigAlert.draw(context, "${ModConfig.getCroesusChests()}/$CHEST_LIMIT Unopened Chests!", ModConfig.getCroesusWarningColor())
         }
     }
 }

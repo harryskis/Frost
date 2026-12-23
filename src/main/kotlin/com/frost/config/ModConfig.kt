@@ -104,6 +104,15 @@ data class ModConfigData(
     var croesusHudX: Int = 4,
     var croesusHudY: Int = 176,
     var croesusHudScale: Float = 1f,
+    // The chest count's look. croesusHudLabel indexes CROESUS_LABELS in com.frost.dungeon.Croesus.
+    var croesusHudLabel: Int = 0,
+    var croesusHudColor: Int = DEFAULT_CROESUS_TEXT_COLOR,
+    var croesusWarningColor: Int = DEFAULT_CROESUS_WARNING_COLOR,
+    var croesusWarningAt: Int = DEFAULT_CROESUS_WARNING_AT,
+    var croesusWarningAlert: Boolean = true,
+    var croesusHudShadow: Boolean = true,
+    var croesusHudBackground: Boolean = false,
+    var croesusHudBackgroundColor: Int = DEFAULT_HUD_BACKGROUND_COLOR,
     // Auto Croesus - see com.frost.dungeon.AutoCroesus. The delay between clicks in milliseconds,
     // and how far a second chest has to beat a Dungeon Chest Key's price, in thousands of coins.
     var autoCroesusEnabled: Boolean = false,
@@ -113,6 +122,8 @@ data class ModConfigData(
     var autoCroesusRandomDelayMax: Int = DEFAULT_AUTO_CROESUS_RANDOM_DELAY,
     var autoCroesusUseKey: Boolean = true,
     var autoCroesusKeyExtra: Int = DEFAULT_AUTO_CROESUS_KEY_EXTRA,
+    // In millions: a Bedrock chest worth this much is kept rather than rerolled with a Kismet Feather.
+    var autoCroesusKismetKeepAbove: Int = DEFAULT_KISMET_KEEP_ABOVE,
     // Drops Auto Croesus counts as worth nothing, and every drop it has seen in a chest, both by
     // the name a chest shows for them - see com.frost.dungeon.CroesusDrops. None are ignored at first.
     var croesusIgnoredDrops: MutableSet<String> = mutableSetOf(),
@@ -211,9 +222,28 @@ data class ModConfigData(
     var leapMenuSort: Int = 0,
     var leapMenuScale: Int = 100,
     var leapMenuKeys: Boolean = true,
+    // Goes by the classes Frost remembers (PartyClasses) instead of the tab list's, so the class bug can't shuffle them.
+    var leapMenuClassFix: Boolean = false,
     var leapAnnounce: Boolean = false,
     // A box through walls around the fairy room's way out - also com.frost.dungeon.DungeonEsp.
+    // Dungeon Map room colors chosen in the menu, by room type. A type that's missing uses its Map Style's own.
+    var mapRoomColors: MutableMap<String, Int> = mutableMapOf(),
+    // The border around the map: mapOutlineMode indexes MapOutline (the style's own, always or never).
+    // A null color is the style's own.
+    var mapOutlineMode: Int = 0,
+    var mapOutlineColor: Int? = null,
+    // The Map Info's look. A null background is the same as the map's.
+    var mapInfoBackgroundColor: Int? = null,
+    var mapInfoOutline: Boolean = false,
+    var mapInfoOutlineColor: Int = DEFAULT_OUTLINE_COLOR,
+    var mapInfoTextColor: Int = DEFAULT_MAP_INFO_TEXT_COLOR,
     var fairyDoorEspEnabled: Boolean = false,
+    var fairyDoorEspFilled: Boolean = true,
+    var fairyDoorEspWidth: Int = DEFAULT_FAIRY_DOOR_ESP_WIDTH,
+    var fairyDoorEspOutlineColor: Int = DEFAULT_FAIRY_DOOR_OUTLINE_COLOR,
+    var fairyDoorEspFillColor: Int = DEFAULT_FAIRY_DOOR_FILL_COLOR,
+    // Only near the fairy room: in it, or in the room you reach it from.
+    var fairyDoorEspNearOnly: Boolean = true,
     // Marks the starred mobs in the player's current room on Funny Map.
     var starMobsEnabled: Boolean = false,
     // Uses the room, door and secret data NoammAddons' websocket shares, when it's installed -
@@ -375,6 +405,19 @@ const val MIN_MAP_ELEMENT_SIZE = 50
 const val MAX_MAP_ELEMENT_SIZE = 200
 const val DEFAULT_STAR_MOB_ESP_COLOR = 0xFFC21A
 const val OPAQUE_ALPHA = 0xFF
+const val DEFAULT_CROESUS_TEXT_COLOR = 0xFFFFFFFF.toInt()
+const val DEFAULT_CROESUS_WARNING_COLOR = 0xFFFF2020.toInt()
+const val DEFAULT_CROESUS_WARNING_AT = 55
+const val CROESUS_CHEST_LIMIT = 60
+const val DEFAULT_HUD_BACKGROUND_COLOR = 0x90000000.toInt()
+const val DEFAULT_OUTLINE_COLOR = 0xFF000000.toInt()
+const val DEFAULT_MAP_INFO_TEXT_COLOR = 0xFFFFFFFF.toInt()
+// Pink, like the fairy room on the map, and a see-through version to fill the door with.
+const val DEFAULT_FAIRY_DOOR_OUTLINE_COLOR = 0xFFFF6EC7.toInt()
+const val DEFAULT_FAIRY_DOOR_FILL_COLOR = 0x50FF6EC7
+const val DEFAULT_FAIRY_DOOR_ESP_WIDTH = 2
+const val MIN_ESP_WIDTH = 1
+const val MAX_ESP_WIDTH = 10
 const val DEFAULT_FILL_COMPLETED_COLOR = 0xFF2E96DC.toInt()
 const val DEFAULT_MAP_BACKGROUND_COLOR = 0xB0080B10.toInt()
 const val DEFAULT_AIM_ASSIST_STRENGTH = 50
@@ -426,6 +469,8 @@ const val MIN_AUTO_CROESUS_RANDOM_DELAY = 1
 const val MAX_AUTO_CROESUS_RANDOM_DELAY = 500
 const val DEFAULT_AUTO_CROESUS_KEY_EXTRA = 100
 const val MAX_AUTO_CROESUS_KEY_EXTRA = 1000
+const val DEFAULT_KISMET_KEEP_ABOVE = 5
+const val MAX_KISMET_KEEP_ABOVE = 100
 const val DEFAULT_KEY_SOUND = "minecraft:block.note_block.pling"
 const val DEFAULT_SOUND_PERCENT = 100
 const val MAX_SOUND_VOLUME = 100
@@ -473,8 +518,18 @@ object ModConfig {
         } else {
             ModConfigData()
         }
+        if (splitSpiritPet(loaded)) save(loaded)
         cached = loaded
         return loaded
+    }
+
+    /** The Spirit pet used to be one drop, and is now an Epic and a Legendary one. If it was
+     * ignored, both are. True if anything changed. */
+    private fun splitSpiritPet(config: ModConfigData): Boolean {
+        val seen = config.croesusSeenDrops.remove(com.frost.dungeon.CroesusDrops.OLD_SPIRIT)
+        if (!config.croesusIgnoredDrops.remove(com.frost.dungeon.CroesusDrops.OLD_SPIRIT)) return seen
+        config.croesusIgnoredDrops += listOf(com.frost.dungeon.CroesusDrops.SPIRIT_EPIC, com.frost.dungeon.CroesusDrops.SPIRIT_LEGENDARY)
+        return true
     }
 
     private fun readFrom(file: Path): ModConfigData? = try {
@@ -654,6 +709,8 @@ object ModConfig {
 
     fun isLeapMenuEnabled(): Boolean = get().leapMenuEnabled
     fun setLeapMenuEnabled(enabled: Boolean) = update { it.leapMenuEnabled = enabled }
+    fun isLeapMenuClassFixEnabled(): Boolean = get().leapMenuClassFix
+    fun setLeapMenuClassFixEnabled(enabled: Boolean) = update { it.leapMenuClassFix = enabled }
     fun getLeapMenuSort(): Int = get().leapMenuSort
     fun setLeapMenuSort(index: Int) = update { it.leapMenuSort = index }
     fun getLeapMenuScale(): Int = get().leapMenuScale.coerceIn(MIN_LEAP_MENU_SCALE, MAX_LEAP_MENU_SCALE)
@@ -767,9 +824,52 @@ object ModConfig {
         get().fillCompletedColor = argb
     }
 
-    fun getMapBackgroundColor(): Int = get().mapBackgroundColor
+    fun getMapRoomColors(): Map<String, Int> = get().mapRoomColors
+    fun getMapRoomColor(type: String): Int =
+        get().mapRoomColors[type] ?: com.frost.gui.map.MapPainter.defaultRoomColor(getMapStyle(), type)
+
+    /** In memory only, like the other color pickers. Picking the style's own color forgets the choice. */
+    fun setMapRoomColor(type: String, argb: Int) {
+        val colors = get().mapRoomColors
+        if (argb == com.frost.gui.map.MapPainter.defaultRoomColor(getMapStyle(), type)) colors.remove(type) else colors[type] = argb
+    }
+
+    fun resetMapRoomColors() = update { it.mapRoomColors.clear() }
+
+    fun getMapOutlineMode(): Int = get().mapOutlineMode
+    fun setMapOutlineMode(index: Int) = update { it.mapOutlineMode = index }
+    fun getMapOutlineOverride(): Int? = get().mapOutlineColor
+    fun getMapOutlineColor(): Int = get().mapOutlineColor ?: com.frost.gui.map.MapPainter.defaultOutlineColor(getMapStyle())
+    fun setMapOutlineColor(argb: Int) {
+        get().mapOutlineColor = argb.takeIf { it != com.frost.gui.map.MapPainter.defaultOutlineColor(getMapStyle()) }
+    }
+
+    fun getMapInfoBackgroundOverride(): Int? = get().mapInfoBackgroundColor
+    fun getMapInfoBackgroundColor(): Int = get().mapInfoBackgroundColor ?: getMapBackgroundColor()
+    /** Picking the map's own background goes back to following it. */
+    fun setMapInfoBackgroundColor(argb: Int) {
+        get().mapInfoBackgroundColor = argb.takeIf { it != getMapBackgroundColor() }
+    }
+    fun isMapInfoOutlineEnabled(): Boolean = get().mapInfoOutline
+    fun setMapInfoOutlineEnabled(enabled: Boolean) = update { it.mapInfoOutline = enabled }
+    fun getMapInfoOutlineColor(): Int = get().mapInfoOutlineColor
+    fun setMapInfoOutlineColor(argb: Int) {
+        get().mapInfoOutlineColor = argb
+    }
+    fun getMapInfoTextColor(): Int = get().mapInfoTextColor
+    fun setMapInfoTextColor(argb: Int) {
+        get().mapInfoTextColor = argb
+    }
+
+    /** The map background chosen in the menu, or null for the Map Style's own. Frost's own color
+     * stands for none chosen, as that's what it was saved as before every style could be changed. */
+    fun getMapBackgroundOverride(): Int? = get().mapBackgroundColor.takeIf { it != DEFAULT_MAP_BACKGROUND_COLOR }
+    fun getMapBackgroundColor(): Int = getMapBackgroundOverride() ?: com.frost.gui.map.MapPainter.defaultBackgroundColor(getMapStyle())
+
+    /** In memory only, like the other color pickers. Picking the style's own color forgets the choice. */
     fun setMapBackgroundColor(argb: Int) {
-        get().mapBackgroundColor = argb
+        val own = com.frost.gui.map.MapPainter.defaultBackgroundColor(getMapStyle())
+        get().mapBackgroundColor = if (argb == own) DEFAULT_MAP_BACKGROUND_COLOR else argb
     }
 
     const val FAVORITE_COLOR_SLOTS = 4
@@ -787,6 +887,21 @@ object ModConfig {
         config.fairyDoorEspEnabled = enabled
         save(config)
     }
+
+    fun isFairyDoorEspFilled(): Boolean = get().fairyDoorEspFilled
+    fun setFairyDoorEspFilled(filled: Boolean) = update { it.fairyDoorEspFilled = filled }
+    fun getFairyDoorEspWidth(): Int = get().fairyDoorEspWidth.coerceIn(MIN_ESP_WIDTH, MAX_ESP_WIDTH)
+    fun setFairyDoorEspWidth(width: Int) = update { it.fairyDoorEspWidth = width }
+    fun getFairyDoorEspOutlineColor(): Int = get().fairyDoorEspOutlineColor
+    fun setFairyDoorEspOutlineColor(argb: Int) {
+        get().fairyDoorEspOutlineColor = argb
+    }
+    fun getFairyDoorEspFillColor(): Int = get().fairyDoorEspFillColor
+    fun setFairyDoorEspFillColor(argb: Int) {
+        get().fairyDoorEspFillColor = argb
+    }
+    fun isFairyDoorEspNearOnly(): Boolean = get().fairyDoorEspNearOnly
+    fun setFairyDoorEspNearOnly(nearOnly: Boolean) = update { it.fairyDoorEspNearOnly = nearOnly }
 
     fun isLagTimeEnabled(): Boolean = get().lagTimeEnabled
     fun setLagTimeEnabled(enabled: Boolean) = update { it.lagTimeEnabled = enabled }
@@ -1120,6 +1235,8 @@ object ModConfig {
 
     fun getAutoCroesusKeyExtra(): Int = get().autoCroesusKeyExtra.coerceIn(0, MAX_AUTO_CROESUS_KEY_EXTRA)
     fun setAutoCroesusKeyExtra(thousands: Int) = update { it.autoCroesusKeyExtra = thousands }
+    fun getAutoCroesusKismetKeepAbove(): Int = get().autoCroesusKismetKeepAbove.coerceIn(0, MAX_KISMET_KEEP_ABOVE)
+    fun setAutoCroesusKismetKeepAbove(millions: Int) = update { it.autoCroesusKismetKeepAbove = millions }
 
     fun getIgnoredCroesusDrops(): Set<String> = get().croesusIgnoredDrops
 
@@ -1152,6 +1269,29 @@ object ModConfig {
         val config = get()
         config.croesusChests = count
         save(config)
+    }
+
+    fun getCroesusHudLabel(): Int = get().croesusHudLabel
+    fun setCroesusHudLabel(index: Int) = update { it.croesusHudLabel = index }
+    fun getCroesusHudColor(): Int = get().croesusHudColor
+    fun setCroesusHudColor(argb: Int) {
+        get().croesusHudColor = argb
+    }
+    fun getCroesusWarningColor(): Int = get().croesusWarningColor
+    fun setCroesusWarningColor(argb: Int) {
+        get().croesusWarningColor = argb
+    }
+    fun getCroesusWarningAt(): Int = get().croesusWarningAt.coerceIn(1, CROESUS_CHEST_LIMIT)
+    fun setCroesusWarningAt(count: Int) = update { it.croesusWarningAt = count }
+    fun isCroesusWarningAlertEnabled(): Boolean = get().croesusWarningAlert
+    fun setCroesusWarningAlertEnabled(enabled: Boolean) = update { it.croesusWarningAlert = enabled }
+    fun isCroesusHudShadowEnabled(): Boolean = get().croesusHudShadow
+    fun setCroesusHudShadowEnabled(enabled: Boolean) = update { it.croesusHudShadow = enabled }
+    fun isCroesusHudBackgroundEnabled(): Boolean = get().croesusHudBackground
+    fun setCroesusHudBackgroundEnabled(enabled: Boolean) = update { it.croesusHudBackground = enabled }
+    fun getCroesusHudBackgroundColor(): Int = get().croesusHudBackgroundColor
+    fun setCroesusHudBackgroundColor(argb: Int) {
+        get().croesusHudBackgroundColor = argb
     }
 
     fun getCroesusHudScale(): Float = get().croesusHudScale.coerceIn(MIN_HUD_SCALE, MAX_HUD_SCALE)

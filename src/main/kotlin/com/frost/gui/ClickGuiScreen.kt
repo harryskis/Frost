@@ -26,17 +26,31 @@ import com.frost.config.MAX_SOUND_VOLUME
 import com.frost.config.MIN_KEY_NOTIFICATION_SECONDS
 import com.frost.config.MIN_KEY_NOTIFICATION_SIZE
 import com.frost.config.MIN_SOUND_PITCH
-import com.frost.config.DEFAULT_MAP_BACKGROUND_COLOR
 import com.frost.config.DEFAULT_STAR_MOB_ESP_COLOR
+import com.frost.config.MAX_KISMET_KEEP_ABOVE
+import com.frost.config.DEFAULT_FAIRY_DOOR_FILL_COLOR
+import com.frost.config.DEFAULT_FAIRY_DOOR_OUTLINE_COLOR
+import com.frost.config.MAX_ESP_WIDTH
+import com.frost.config.MIN_ESP_WIDTH
 import com.frost.config.MAX_AIM_ASSIST_STRENGTH
 import com.frost.config.MAX_MAP_ELEMENT_SIZE
 import com.frost.config.MAX_CUSTOM_FOV
 import com.frost.config.MIN_AIM_ASSIST_STRENGTH
 import com.frost.config.MIN_CUSTOM_FOV
 import com.frost.config.MIN_MAP_ELEMENT_SIZE
+import com.frost.config.DEFAULT_OUTLINE_COLOR
+import com.frost.config.DEFAULT_MAP_INFO_TEXT_COLOR
+import com.frost.config.DEFAULT_CROESUS_TEXT_COLOR
+import com.frost.config.DEFAULT_CROESUS_WARNING_COLOR
+import com.frost.config.DEFAULT_CROESUS_WARNING_AT
+import com.frost.config.DEFAULT_HUD_BACKGROUND_COLOR
+import com.frost.config.CROESUS_CHEST_LIMIT
+import com.frost.config.MIN_HUD_SCALE
+import com.frost.config.MAX_HUD_SCALE
 import com.frost.config.ModConfig
 import com.frost.dungeon.AimAssist
 import com.frost.dungeon.AutoCroesus
+import com.frost.dungeon.Croesus
 import com.frost.dungeon.FunnyMapLayout
 import com.frost.config.ChatRegexRule
 import com.frost.dungeon.BloodTimer
@@ -49,6 +63,7 @@ import com.frost.qol.ChatRegex
 import com.frost.parsing.DungeonKey
 import com.frost.util.Sounds
 import com.frost.dungeon.MapStyle
+import com.frost.gui.map.MapPainter
 import com.frost.gui.map.NaRoomText
 import com.frost.shitters.M5Shitters
 import com.frost.update.AutoUpdater
@@ -331,6 +346,7 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
             "Visual",
             listOf(
                 dungeonMapFeature(),
+                mapInfoFeature(),
                 funnyMapFeature().cheat(),
                 starMobEspFeature().cheat(),
                 fairyDoorEspFeature().cheat(),
@@ -465,6 +481,50 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
         ),
     )
 
+    private fun mapInfoFeature() = GuiFeature(
+        "Map Info",
+        "Lines under the map, like Odin's Map Info. Works with Dungeon Map off too.\n\nSecrets: found (red), still needed for 300 score (yellow) and the dungeon's total (blue). A ? after the total means only part of the dungeon is on the map so far. Then the score, worked out the way NoammAddons does.\n\nBonus: Mimic, Prince, Bats (one per player who kills one) and Crypts, green once they're done. Then deaths.",
+        ModConfig::isTotalSecretsEnabled,
+        ModConfig::setTotalSecretsEnabled,
+        listOf(
+            ActionSetting("Move Map Info", "Drag it, or scroll over it to resize. Until it's moved, it sits just under the map.") { open(HudEditScreen(this)) },
+            ToggleSetting(
+                "Puzzles Line",
+                "A third line with the dungeon's puzzles, red until they're done and green after. In Legit, each puzzle is ??? until it's been found.",
+                ModConfig::isMapInfoPuzzlesEnabled,
+                ModConfig::setMapInfoPuzzlesEnabled,
+            ),
+            ToggleSetting(
+                "300 Score Portal",
+                "Lights the blood room's portal to the boss up in Frost blue the moment the run reaches 300 score, going by the Map Info's score.",
+                ModConfig::isBossPortalEnabled,
+                ModConfig::setBossPortalEnabled,
+            ),
+            DropdownSetting(
+                "Look",
+                "Map Info's background, border and text color.",
+                listOf(
+                    ColorSetting(
+                        "Background",
+                        "The color behind the lines. It starts as the map's own background, and follows it until you pick another. Clear the box to follow the map again.",
+                        ModConfig.getMapBackgroundColor(),
+                        ModConfig::getMapInfoBackgroundColor,
+                        ModConfig::setMapInfoBackgroundColor,
+                    ),
+                    ToggleSetting("Outline", "A border around the Map Info.", ModConfig::isMapInfoOutlineEnabled, ModConfig::setMapInfoOutlineEnabled),
+                    ColorSetting("Outline Color", "The color of the border.", DEFAULT_OUTLINE_COLOR, ModConfig::getMapInfoOutlineColor, ModConfig::setMapInfoOutlineColor),
+                    ColorSetting(
+                        "Text Color",
+                        "The color of the labels, like \"Secrets:\" and \"Score:\". The numbers keep their own colors: red, yellow and blue, and green once a bonus is done.",
+                        DEFAULT_MAP_INFO_TEXT_COLOR,
+                        ModConfig::getMapInfoTextColor,
+                        ModConfig::setMapInfoTextColor,
+                    ),
+                ),
+            ),
+        ),
+    )
+
     private fun dungeonMapFeature(): GuiFeature {
         val specialRoomToggles = FunnyMapLayout.SPECIAL_ROOM_TYPES.map { (label, type) ->
             ToggleSetting(
@@ -486,6 +546,15 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
                 height = ClickGuiLayout.SUB_ROW_HEIGHT,
             )
         }
+        val roomColors = MAP_ROOM_COLORS.map { (label, type, note) ->
+            ColorSetting(
+                "$label Room",
+                "The color of ${label.lowercase()} rooms on the map. Rooms not opened yet are a darker shade of it.$note Clear the box to go back to the Map Style's own color.",
+                MapPainter.defaultRoomColor(ModConfig.getMapStyle(), type),
+                { ModConfig.getMapRoomColor(type) },
+                { ModConfig.setMapRoomColor(type, it) },
+            )
+        }
         return GuiFeature(
             "Dungeon Map",
             "A movable dungeon map on your HUD, showing the rooms that have been opened.",
@@ -493,12 +562,6 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
             ModConfig::setFunnyMapEnabled,
             listOf(
                 ActionSetting("Edit Map", "Drag the map to move it. Hold it and scroll to resize.") { open(FunnyMapMoveScreen(this)) },
-                KeybindSetting(
-                    "Show in Boss",
-                    "Hold this key in boss to show the map, which is hidden there otherwise. Click to set it, Esc to unbind.",
-                    ModConfig::getBossMapKey,
-                    ModConfig::setBossMapKey,
-                ),
                 SelectorSetting(
                     "Map Style",
                     "How the map looks. Frost is Frost's own; NA, Odin and LCM look like NoammAddons', Odin's and LegitCatMod's dungeon maps. Works with Funny Map on or off.",
@@ -506,129 +569,155 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
                     { ModConfig.getMapStyle().ordinal },
                     { ModConfig.setMapStyle(MapStyle.entries[it]) },
                 ),
-                SelectorSetting(
-                    "NA Text",
-                    "What the NA style writes on rooms, as NoammAddons' own Checkmark Style setting: checkmarks, secrets, room names, names and secrets, or secrets with puzzle names.",
-                    NaRoomText.entries.map { it.label },
-                    { ModConfig.getNaRoomText().ordinal },
-                    { ModConfig.setNaRoomText(NaRoomText.entries[it]) },
-                ),
-                ChoiceSetting(
-                    "L Room Names",
-                    "Where an L-shaped room's name goes. Centered puts it between the two tiles side by side. Corner puts it on the tile where the L turns.",
-                    listOf("Centered", "Corner"),
-                    { if (ModConfig.isLRoomLabelCentered()) 0 else 1 },
-                    { ModConfig.setLRoomLabelCentered(it == 0) },
+                KeybindSetting(
+                    "Show in Boss",
+                    "Hold this key in boss to show the map, which is hidden there otherwise. Click to set it, Esc to unbind.",
+                    ModConfig::getBossMapKey,
+                    ModConfig::setBossMapKey,
                 ),
                 DropdownSetting(
-                    "Show Princes",
-                    "A crown on every room a prince can be in.",
+                    "Room Text",
+                    "The names, secret counts and checkmarks written on rooms.",
                     listOf(
-                        ToggleSetting(
-                            "Enabled",
-                            "Shows the crowns. In Legit they come as the rooms are opened; in Funny they're all there at once.",
-                            ModConfig::isShowPrincesEnabled,
-                            ModConfig::setShowPrincesEnabled,
-                        ),
-                        ToggleSetting(
-                            "Hide on Kill",
-                            "Hides every crown once a prince is killed - from Hypixel's \"A Prince falls\" or a party's \"Prince Killed!\" message, which most dungeon mods send.",
-                            ModConfig::isHidePrincesOnKillEnabled,
-                            ModConfig::setHidePrincesOnKillEnabled,
-                        ),
-                        ChoiceSetting(
-                            "Icon Location",
-                            "Top Left puts the crown in the room's corner. Center puts it in the middle of the room, behind its name.",
-                            listOf("Top Left", "Center"),
-                            { if (ModConfig.isPrinceIconCenter()) 1 else 0 },
-                            { ModConfig.setPrinceIconCenter(it == 1) },
-                        ),
                         SliderSetting(
-                            "Crown Size",
-                            "How big the crowns are on the map.",
+                            "Text Size",
+                            "How big room names, secret counts and checkmarks are on the map.",
                             MIN_MAP_ELEMENT_SIZE,
                             MAX_MAP_ELEMENT_SIZE,
                             "%",
-                            ModConfig::getPrinceIconSize,
-                            ModConfig::setPrinceIconSize,
+                            ModConfig::getFunnyMapTextSize,
+                            ModConfig::setFunnyMapTextSize,
                         ),
+                        SelectorSetting(
+                            "NA Text",
+                            "What the NA style writes on rooms, as NoammAddons' own Checkmark Style setting: checkmarks, secrets, room names, names and secrets, or secrets with puzzle names.",
+                            NaRoomText.entries.map { it.label },
+                            { ModConfig.getNaRoomText().ordinal },
+                            { ModConfig.setNaRoomText(NaRoomText.entries[it]) },
+                        ),
+                        ToggleSetting(
+                            "Limit Room Names",
+                            "On: long names shrink to fit their rooms. Off: every name is the same size and can spill out. Frost style only - the others keep their own mod's text.",
+                            ModConfig::isLimitRoomNamesEnabled,
+                            ModConfig::setLimitRoomNamesEnabled,
+                        ),
+                        ChoiceSetting(
+                            "L Room Names",
+                            "Where an L-shaped room's name goes. Centered puts it between the two tiles side by side. Corner puts it on the tile where the L turns.",
+                            listOf("Centered", "Corner"),
+                            { if (ModConfig.isLRoomLabelCentered()) 0 else 1 },
+                            { ModConfig.setLRoomLabelCentered(it == 0) },
+                        ),
+                        DropdownSetting("Special Room Names", "Choose which special rooms show their names.", specialRoomToggles),
                     ),
                 ),
-                ToggleSetting(
-                    "Blood Rush Path",
-                    "A line following the wither doors toward blood. Green reaches the blood door. Yellow goes as far as what's loaded so far.",
-                    ModConfig::isBloodRushPathEnabled,
-                    ModConfig::setBloodRushPathEnabled,
+                DropdownSetting(
+                    "Colors",
+                    "The map's background and the color of each room type. Each starts as the Map Style's own.",
+                    listOf(
+                        ColorSetting(
+                            "Background",
+                            "The color behind the map's rooms, in any Map Style. It covers only as much of the map as the dungeon takes up. Clear the box to go back to the Map Style's own.",
+                            MapPainter.defaultBackgroundColor(ModConfig.getMapStyle()),
+                            ModConfig::getMapBackgroundColor,
+                            ModConfig::setMapBackgroundColor,
+                        ),
+                        SelectorSetting(
+                            "Map Outline",
+                            "The border around the map. Style's Own: only where the Map Style has one, like Odin's black and NA's white. Or always, or never.",
+                            MAP_OUTLINE_CHOICES,
+                            ModConfig::getMapOutlineMode,
+                            ModConfig::setMapOutlineMode,
+                        ),
+                        ColorSetting(
+                            "Outline Color",
+                            "The color of the border around the map. Clear the box to go back to the Map Style's own.",
+                            MapPainter.defaultOutlineColor(ModConfig.getMapStyle()),
+                            ModConfig::getMapOutlineColor,
+                            ModConfig::setMapOutlineColor,
+                        ),
+                    ) + roomColors + ActionSetting("Reset Room Colors", "Puts every room color back to the Map Style's own.") { ModConfig.resetMapRoomColors() },
                 ),
-                ToggleSetting(
-                    "Map Info",
-                    "Lines under the map, like Odin's Map Info.\n\nSecrets: found (red), still needed for 300 score (yellow) and the dungeon's total (blue). A ? after the total means only part of the dungeon is on the map so far. Then the score, worked out the way NoammAddons does.\n\nBonus: Mimic, Prince, Bats (one per player who kills one) and Crypts, green once they're done. Then deaths.",
-                    ModConfig::isTotalSecretsEnabled,
-                    ModConfig::setTotalSecretsEnabled,
+                DropdownSetting(
+                    "Completed Rooms",
+                    "Filling rooms with a solid color once they're done.",
+                    listOf(
+                        ToggleSetting(
+                            "Fill Completed Rooms",
+                            "Fills a room with a solid color once it's cleared and all its secrets are found. Frost style only.",
+                            ModConfig::isFillCompletedRoomsEnabled,
+                            ModConfig::setFillCompletedRoomsEnabled,
+                        ),
+                        ColorSetting(
+                            "Fill Color",
+                            "The color completed rooms get filled with.",
+                            DEFAULT_FILL_COMPLETED_COLOR,
+                            ModConfig::getFillCompletedColor,
+                            ModConfig::setFillCompletedColor,
+                        ),
+                        DropdownSetting("Filled Room Types", "Choose which special rooms get filled as well.", fillRoomToggles),
+                    ),
                 ),
-                ToggleSetting(
-                    "Puzzles Line",
-                    "A third Map Info line with the dungeon's puzzles, red until they're done and green after. In Legit, each puzzle is ??? until it's been found.",
-                    ModConfig::isMapInfoPuzzlesEnabled,
-                    ModConfig::setMapInfoPuzzlesEnabled,
-                ),
-                ToggleSetting(
-                    "300 Score Portal",
-                    "Lights the blood room's portal to the boss up in Frost blue the moment the run reaches 300 score, going by the Map Info's score.",
-                    ModConfig::isBossPortalEnabled,
-                    ModConfig::setBossPortalEnabled,
+                DropdownSetting(
+                    "Heads & Markers",
+                    "Player heads, the blood rush line and prince crowns.",
+                    listOf(
+                        SliderSetting(
+                            "Player Head Size",
+                            "How big player heads are on the map.",
+                            MIN_MAP_ELEMENT_SIZE,
+                            MAX_MAP_ELEMENT_SIZE,
+                            "%",
+                            ModConfig::getFunnyMapHeadSize,
+                            ModConfig::setFunnyMapHeadSize,
+                        ),
+                        ToggleSetting(
+                            "Blood Rush Path",
+                            "A line following the wither doors toward blood. Green reaches the blood door. Yellow goes as far as what's loaded so far.",
+                            ModConfig::isBloodRushPathEnabled,
+                            ModConfig::setBloodRushPathEnabled,
+                        ),
+                        DropdownSetting(
+                            "Show Princes",
+                            "A crown on every room a prince can be in.",
+                            listOf(
+                                ToggleSetting(
+                                    "Enabled",
+                                    "Shows the crowns. In Legit they come as the rooms are opened; in Funny they're all there at once.",
+                                    ModConfig::isShowPrincesEnabled,
+                                    ModConfig::setShowPrincesEnabled,
+                                ),
+                                ToggleSetting(
+                                    "Hide on Kill",
+                                    "Hides every crown once a prince is killed - from Hypixel's \"A Prince falls\" or a party's \"Prince Killed!\" message, which most dungeon mods send.",
+                                    ModConfig::isHidePrincesOnKillEnabled,
+                                    ModConfig::setHidePrincesOnKillEnabled,
+                                ),
+                                ChoiceSetting(
+                                    "Icon Location",
+                                    "Top Left puts the crown in the room's corner. Center puts it in the middle of the room, behind its name.",
+                                    listOf("Top Left", "Center"),
+                                    { if (ModConfig.isPrinceIconCenter()) 1 else 0 },
+                                    { ModConfig.setPrinceIconCenter(it == 1) },
+                                ),
+                                SliderSetting(
+                                    "Crown Size",
+                                    "How big the crowns are on the map.",
+                                    MIN_MAP_ELEMENT_SIZE,
+                                    MAX_MAP_ELEMENT_SIZE,
+                                    "%",
+                                    ModConfig::getPrinceIconSize,
+                                    ModConfig::setPrinceIconSize,
+                                ),
+                            ),
+                        ),
+                    ),
                 ),
                 ToggleSetting(
                     "Use NA Websocket",
                     "With NoammAddons installed, adds what its websocket shares to the map: rooms and doors other players have seen, and each room's secrets found. Frost only listens on NoammAddons' own connection, and never signs in to it itself.",
                     ModConfig::isNoammDataEnabled,
                     ModConfig::setNoammDataEnabled,
-                ),
-                ToggleSetting(
-                    "Limit Room Names",
-                    "On: long names shrink to fit their rooms. Off: every name is the same size and can spill out. Frost style only - the others keep their own mod's text.",
-                    ModConfig::isLimitRoomNamesEnabled,
-                    ModConfig::setLimitRoomNamesEnabled,
-                ),
-                DropdownSetting("Special Room Names", "Choose which special rooms show their names.", specialRoomToggles),
-                ToggleSetting(
-                    "Fill Completed Rooms",
-                    "Fills a room with a solid color once it's cleared and all its secrets are found. Frost style only.",
-                    ModConfig::isFillCompletedRoomsEnabled,
-                    ModConfig::setFillCompletedRoomsEnabled,
-                ),
-                DropdownSetting("Filled Room Types", "Choose which special rooms get filled as well.", fillRoomToggles),
-                ColorSetting(
-                    "Fill Color",
-                    "The color completed rooms get filled with.",
-                    DEFAULT_FILL_COMPLETED_COLOR,
-                    ModConfig::getFillCompletedColor,
-                    ModConfig::setFillCompletedColor,
-                ),
-                ColorSetting(
-                    "Background Color",
-                    "The color behind the map's rooms. Frost style only - the others use their own mod's background.",
-                    DEFAULT_MAP_BACKGROUND_COLOR,
-                    ModConfig::getMapBackgroundColor,
-                    ModConfig::setMapBackgroundColor,
-                ),
-                SliderSetting(
-                    "Player Head Size",
-                    "How big player heads are on the map.",
-                    MIN_MAP_ELEMENT_SIZE,
-                    MAX_MAP_ELEMENT_SIZE,
-                    "%",
-                    ModConfig::getFunnyMapHeadSize,
-                    ModConfig::setFunnyMapHeadSize,
-                ),
-                SliderSetting(
-                    "Room Text Size",
-                    "How big room names, secret counts and checkmarks are on the map.",
-                    MIN_MAP_ELEMENT_SIZE,
-                    MAX_MAP_ELEMENT_SIZE,
-                    "%",
-                    ModConfig::getFunnyMapTextSize,
-                    ModConfig::setFunnyMapTextSize,
                 ),
             ),
         )
@@ -1022,7 +1111,7 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
             ),
             ToggleSetting(
                 "Auto Restart on IC",
-                "Queues the same floor again with /joininstance after an instaclear, once the 30 seconds Hypixel makes you wait between runs have passed. Only the party leader can.",
+                "Queues the same floor again with /joininstance after an instaclear, 30 seconds after the \"entered The Catacombs\" message, when Hypixel lets you queue again, then clicks the re-queue button in chat and the floor in the menu it opens. Only the party leader can.",
                 ModConfig::isAutoRestartOnInstaclearEnabled,
                 ModConfig::setAutoRestartOnInstaclearEnabled,
             ),
@@ -1242,7 +1331,7 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
 
     private fun leapMenuFeature() = GuiFeature(
         "Leap Menu",
-        "Shows the Spirit Leap and Infinileap menus as a 2x2 grid of your teammates, like NoammAddons'. Click one, or press 1 to 4, to leap to them.\n\nFixes the class bug: Frost remembers everyone's class for your party, so when Hypixel swaps classes around before a run, nobody moves. A class only changes when that player picks a new one (\"Steve selected the Mage Class!\"). When someone leaves, whoever joins next takes their class. See them with /ft classes, or fix one with /ft class <name> <class>.",
+        "Shows the Spirit Leap and Infinileap menus as a 2x2 grid of your teammates, like NoammAddons'. Click one, or press 1 to 4, to leap to them.",
         ModConfig::isLeapMenuEnabled,
         ModConfig::setLeapMenuEnabled,
         listOf(
@@ -1252,6 +1341,12 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
                 LeapMenuRules.Sort.entries.map { it.label },
                 ModConfig::getLeapMenuSort,
                 ModConfig::setLeapMenuSort,
+            ),
+            ToggleSetting(
+                "Fix Class Bug",
+                "Frost remembers everyone's class for your party, so when Hypixel swaps classes around before a run, nobody moves. A class only changes when that player picks a new one (\"Steve selected the Mage Class!\"). When someone leaves, whoever joins next takes their class. See them with /ft classes, or fix one with /ft class <name> <class>.\n\nOff, the menu goes by the tab list's classes, like a normal leap menu.",
+                ModConfig::isLeapMenuClassFixEnabled,
+                ModConfig::setLeapMenuClassFixEnabled,
             ),
             SliderSetting("Menu Scale", "How big the leap menu is.", MIN_LEAP_MENU_SCALE, MAX_LEAP_MENU_SCALE, "%", ModConfig::getLeapMenuScale, ModConfig::setLeapMenuScale),
             ToggleSetting("Leap Keybinds", "Press 1, 2, 3 or 4 to leap to the player in that spot: top left, top right, bottom left, bottom right.", ModConfig::isLeapMenuKeysEnabled, ModConfig::setLeapMenuKeysEnabled),
@@ -1294,7 +1389,24 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
         "Highlights the wither door out of the fairy room through walls, so you can see which way to go before you enter.",
         ModConfig::isFairyDoorEspEnabled,
         ModConfig::setFairyDoorEspEnabled,
-        emptyList(),
+        listOf(
+            ChoiceSetting(
+                "Mode",
+                "Outline draws just the edges of the box. Filled Outline colors it in as well.",
+                listOf("Outline", "Filled Outline"),
+                { if (ModConfig.isFairyDoorEspFilled()) 1 else 0 },
+                { ModConfig.setFairyDoorEspFilled(it == 1) },
+            ),
+            SliderSetting("Outline Width", "How thick the box's edges are.", MIN_ESP_WIDTH, MAX_ESP_WIDTH, "", ModConfig::getFairyDoorEspWidth, ModConfig::setFairyDoorEspWidth),
+            ColorSetting("Outline Color", "The color of the box's edges.", DEFAULT_FAIRY_DOOR_OUTLINE_COLOR, ModConfig::getFairyDoorEspOutlineColor, ModConfig::setFairyDoorEspOutlineColor),
+            ColorSetting("Fill Color", "The color inside the box, in Filled Outline mode. Lower its opacity to see through it.", DEFAULT_FAIRY_DOOR_FILL_COLOR, ModConfig::getFairyDoorEspFillColor, ModConfig::setFairyDoorEspFillColor),
+            ToggleSetting(
+                "Only Near Fairy",
+                "Only shows the box while you're in the fairy room or the room before it. Off, it always shows.",
+                ModConfig::isFairyDoorEspNearOnly,
+                ModConfig::setFairyDoorEspNearOnly,
+            ),
+        ),
     )
 
     private fun customFovFeature() = GuiFeature(
@@ -1327,7 +1439,7 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
         listOf(
             ToggleSetting(
                 "Map Cycle",
-                "Queues the same floor again as soon as 30 seconds have passed since you were last queued into one, until a blood rush below turns up. It keeps checking as more of the map loads, and never leaves a run that's started.",
+                "Queues the same floor again 30 seconds after the \"entered The Catacombs\" message, when Hypixel lets you queue again, and clicks the re-queue button in chat and the floor in the menu it opens, until a blood rush below turns up. It keeps checking as more of the map loads, and never leaves a run that's started, unless you're solo.",
                 ModConfig::isMapCycleEnabled,
                 ModConfig::setMapCycleEnabled,
             ),
@@ -1407,7 +1519,7 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
 
     private fun croesusFeature() = GuiFeature(
         "Croesus",
-        "Tracks your unopened Croesus chests, and warns you when you reach 55. The count updates in the Dungeon Hub.",
+        "Tracks your unopened Croesus chests, and warns you when you reach 55 (you can change that under HUD Look). The count updates in the Dungeon Hub.",
         ModConfig::isCroesusEnabled,
         ModConfig::setCroesusEnabled,
         listOf(
@@ -1417,14 +1529,56 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
                 ModConfig::isCroesusHudEnabled,
                 ModConfig::setCroesusHudEnabled,
             ),
-            ActionSetting("Move HUD", "Drag the chest count to move it.") { open(CroesusHudMoveScreen(this)) },
+            ActionSetting("Move HUD", "Drag the chest count to move it. Scroll over it to resize.") { open(CroesusHudMoveScreen(this)) },
+            DropdownSetting(
+                "HUD Look",
+                "What the chest count says, its colors, size and background, and when it warns you.",
+                listOf(
+                    SelectorSetting(
+                        "Label",
+                        "What the chest count says before the count.",
+                        Croesus.LABELS.map { if (it.isEmpty()) "Just the Count" else it.trim() },
+                        ModConfig::getCroesusHudLabel,
+                        ModConfig::setCroesusHudLabel,
+                    ),
+                    SliderSetting(
+                        "HUD Scale",
+                        "How big the chest count is.",
+                        (MIN_HUD_SCALE * 100).toInt(),
+                        (MAX_HUD_SCALE * 100).toInt(),
+                        "%",
+                        { Math.round(ModConfig.getCroesusHudScale() * 100) },
+                        { ModConfig.setCroesusHudScale(it / 100f) },
+                    ),
+                    ColorSetting("Text Color", "The chest count's color.", DEFAULT_CROESUS_TEXT_COLOR, ModConfig::getCroesusHudColor, ModConfig::setCroesusHudColor),
+                    ToggleSetting("Text Shadow", "A shadow under the chest count's text.", ModConfig::isCroesusHudShadowEnabled, ModConfig::setCroesusHudShadowEnabled),
+                    ToggleSetting("Background", "A box behind the chest count.", ModConfig::isCroesusHudBackgroundEnabled, ModConfig::setCroesusHudBackgroundEnabled),
+                    ColorSetting("Background Color", "The color of the box behind the chest count.", DEFAULT_HUD_BACKGROUND_COLOR, ModConfig::getCroesusHudBackgroundColor, ModConfig::setCroesusHudBackgroundColor),
+                    SliderSetting(
+                        "Warn At",
+                        "How many unopened chests turn the count to the warning color. Hypixel stops at $CROESUS_CHEST_LIMIT.",
+                        1,
+                        CROESUS_CHEST_LIMIT,
+                        " chests",
+                        ModConfig::getCroesusWarningAt,
+                        ModConfig::setCroesusWarningAt,
+                    ),
+                    ColorSetting("Warning Color", "The chest count's color once it reaches Warn At, and the warning's.", DEFAULT_CROESUS_WARNING_COLOR, ModConfig::getCroesusWarningColor, ModConfig::setCroesusWarningColor),
+                    ToggleSetting(
+                        "Warning Alert",
+                        "Flashes \"55/60 Unopened Chests!\" on screen for a few seconds when the count goes up past Warn At, and on every world change while it's still there.",
+                        ModConfig::isCroesusWarningAlertEnabled,
+                        ModConfig::setCroesusWarningAlertEnabled,
+                    ),
+                ),
+            ),
             ToggleSetting(
                 "Auto Croesus",
-                "Open the Croesus menu while standing next to Croesus and it claims every run's chests for you, picking the most profitable from live Bazaar and auction prices, and clicking Croesus again each time a chest closes the menu. Close the menu to stop it. Clicks menus for you, which Hypixel's rules don't allow.",
+                "Adds a panel beside the Croesus menu. Click its Start, standing next to Croesus, and it claims every run's chests for you, picking the most profitable from live Bazaar and auction prices, and clicking Croesus again each time a chest closes the menu. Its Kismet toggle rerolls each run's Bedrock chest with a Kismet Feather first, and is off every time you open the menu. Click Stop or close the menu to stop it. Clicks menus for you, which Hypixel's rules don't allow.",
                 ModConfig::isAutoCroesusEnabled,
                 ModConfig::setAutoCroesusEnabled,
             ).cheat(),
-            DropdownSetting("Auto Croesus Settings", "How Auto Croesus clicks, and when it uses a Dungeon Chest Key.", autoCroesusSettings()).cheat(),
+            DropdownSetting("Auto Croesus Settings", "How Auto Croesus clicks, and when it uses a Dungeon Chest Key or a Kismet Feather.", autoCroesusSettings()).cheat(),
         ),
     )
 
@@ -1468,6 +1622,15 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
             ModConfig::getAutoCroesusKeyExtra,
             ModConfig::setAutoCroesusKeyExtra,
         ),
+        SliderSetting(
+            "Kismet Keep Above",
+            "With the panel's Kismet on, a Bedrock chest worth at least this much is kept instead of rerolled.",
+            0,
+            MAX_KISMET_KEEP_ABOVE,
+            "M",
+            ModConfig::getAutoCroesusKismetKeepAbove,
+            ModConfig::setAutoCroesusKismetKeepAbove,
+        ),
         ActionSetting("Refresh Prices", "Gets prices again now, and says in chat what a Dungeon Chest Key sells for.") { AutoCroesus.refreshPrices() },
         ToggleSetting(
             "Use Ignored Drops",
@@ -1481,6 +1644,21 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
     )
 
     companion object {
+        // Map Outline's choices, in ModConfig.mapOutlineMode's order.
+        private val MAP_OUTLINE_CHOICES = listOf("Style's Own", "Always", "Never")
+
+        // The Dungeon Map's room colors: the name shown, the room type, and anything more to say about it.
+        private val MAP_ROOM_COLORS = listOf(
+            Triple("Normal", "NORMAL", ""),
+            Triple("Rare", "RARE", " Only the Frost and LCM styles tell these apart. The others use the Normal color."),
+            Triple("Entrance", "ENTRANCE", ""),
+            Triple("Blood", "BLOOD", ""),
+            Triple("Fairy", "FAIRY", ""),
+            Triple("Miniboss", "CHAMPION", ""),
+            Triple("Puzzle", "PUZZLE", ""),
+            Triple("Trap", "TRAP", ""),
+        )
+
         private const val SEARCH_WIDTH = 120
         private const val SEARCH_HEIGHT = 18
         private const val SEARCH_TEXT_HEIGHT = 10

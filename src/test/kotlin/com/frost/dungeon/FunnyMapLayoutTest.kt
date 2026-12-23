@@ -554,6 +554,16 @@ class FunnyMapLayoutTest {
     }
 
     @Test
+    fun `Fairy Door ESP shows in the fairy room and the room before it, nowhere else`() {
+        val fairy = typed("Fairy", "FAIRY")
+        val out = MapGap(b, horizontal = true)
+        val next = GridPos(2, 0)
+        val rooms = mapOf(a to entrance, b to fairy, next to room("Next"))
+        assertEquals(setOf(a, b), FunnyMapLayout.fairyApproachTiles(rooms, mapOf(gapAB to DoorKind.WITHER, out to DoorKind.WITHER)))
+        assertEquals(emptySet(), FunnyMapLayout.fairyApproachTiles(mapOf(a to entrance), emptyMap()))
+    }
+
+    @Test
     fun `with several wither doors on the fairy room, the way in from the entrance is left out`() {
         val fairy = typed("Fairy", "FAIRY")
         val out = MapGap(b, horizontal = true)

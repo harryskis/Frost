@@ -203,6 +203,7 @@ object Frost : ClientModInitializer {
         ClientReceiveMessageEvents.GAME.register { message, overlay ->
             if (overlay) FunnyMap.onActionBar(message.string)
             if (overlay) RoomPb.onActionBar(message.string)
+            if (!overlay) com.frost.dungeon.RequeueWarp.onGameMessage(message)
             onGameMessage(message)
         }
         ClientReceiveMessageEvents.CHAT.register { message, _, _, _, _ -> onGameMessage(message) }
@@ -230,6 +231,7 @@ object Frost : ClientModInitializer {
         AutoUpdater.register()
         Instaclear.register()
         MapCycle.register()
+        com.frost.dungeon.RequeueWarp.register()
         NoammBridge.register()
         BloodTimer.register()
         TextAlerts.register()
