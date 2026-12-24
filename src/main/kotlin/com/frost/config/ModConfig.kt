@@ -125,6 +125,8 @@ data class ModConfigData(
     var profitItemsShown: Int = DEFAULT_PROFIT_ITEMS_SHOWN,
     var profitFloor: String = "",
     var profitTotal: Boolean = false,
+    // Whether the Profit Tracker is folded up to its title and profit.
+    var profitCollapsed: Boolean = false,
     var profitHidden: MutableSet<String> = mutableSetOf(),
     // The order drops are listed in, as dragged; drops not in it come after, most valuable first.
     var profitOrder: MutableList<String> = DEFAULT_PROFIT_ORDER.toMutableList(),
@@ -1373,6 +1375,8 @@ object ModConfig {
     fun setProfitFloor(floor: String) = update { it.profitFloor = floor }
     fun isProfitTotal(): Boolean = get().profitTotal
     fun setProfitTotal(total: Boolean) = update { it.profitTotal = total }
+    fun isProfitCollapsed(): Boolean = get().profitCollapsed
+    fun setProfitCollapsed(collapsed: Boolean) = update { it.profitCollapsed = collapsed }
     fun getProfitHidden(): Set<String> = get().profitHidden ?: emptySet()
     fun getProfitOrder(): List<String> = get().profitOrder ?: DEFAULT_PROFIT_ORDER
     fun setProfitOrder(order: List<String>) = update { it.profitOrder = order.distinct().toMutableList() }

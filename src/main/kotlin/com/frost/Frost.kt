@@ -58,6 +58,7 @@ import com.frost.spotify.SpotifyApiClient
 import com.frost.spotify.SpotifyAuth
 import com.frost.summary.RunSummary
 import com.frost.util.TextUtils
+import com.mojang.brigadier.arguments.IntegerArgumentType
 import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
@@ -289,8 +290,8 @@ object Frost : ClientModInitializer {
     // Every command works as /frost or, for short, /ft.
     private val COMMAND_NAMES = listOf("frost", "ft")
 
-    // How many runs /ft profit estimate makes up: the M5 runs Frost's author has done.
-    private const val ESTIMATE_RUNS = 7747
+    // The most runs /ft profit estimate makes up.
+    private const val MAX_ESTIMATE_RUNS = 100_000
 
     private fun registerCommands() {
         ClientCommandRegistrationCallback.EVENT.register { dispatcher, _ ->
@@ -451,21 +452,34 @@ object Frost : ClientModInitializer {
             .then(
                 ClientCommands.literal("profit")
                     .executes {
-                        localMessage("§7Usage: /ft profit session (starts the session afresh), /ft profit reset (forgets every run of the floor showing), /ft profit estimate (adds a rough made-up M5 history, to see how it looks).")
+                        localMessage("§7Usage: /ft profit session (starts the session afresh), /ft profit reset (forgets every run of the floor showing), /ft profit estimate <runs> (adds a rough made-up history of that many M5 runs, to see how it looks).")
                         1
                     }
                     .then(
                         ClientCommands.literal("estimate")
                             .executes {
-                                localMessage("§7Getting prices for the estimate...")
-                                ProfitTracker.addEstimate(ESTIMATE_RUNS) { ok ->
-                                    localMessage(
-                                        if (ok) "§aAdded a rough estimate of $ESTIMATE_RUNS M5 runs, from the wiki's drop chances. It shows under All-time. §7/ft profit estimate remove §atakes it out."
-                                        else "§cCouldn't get prices from the Bazaar, so the estimate wasn't added. Try again in a moment.",
-                                    )
-                                }
+                                // None unless asked for: the number is your own M5 runs.
+                                localMessage("§7Usage: /ft profit estimate <runs> adds a rough made-up history of that many M5 runs, from the wiki's drop chances, to see how the tracker looks. /ft profit estimate remove takes it out.")
                                 1
                             }
+                            .then(
+                                ClientCommands.argument("runs", IntegerArgumentType.integer(0, MAX_ESTIMATE_RUNS)).executes { context ->
+                                    val runs = IntegerArgumentType.getInteger(context, "runs")
+                                    if (runs == 0) {
+                                        val count = ProfitTracker.removeEstimate()
+                                        localMessage("§aNo estimate added${if (count > 0) " - removed the old one of $count runs" else ""}.")
+                                        return@executes 1
+                                    }
+                                    localMessage("§7Getting prices for the estimate...")
+                                    ProfitTracker.addEstimate(runs) { ok ->
+                                        localMessage(
+                                            if (ok) "§aAdded a rough estimate of ${"%,d".format(runs)} M5 runs, from the wiki's drop chances. It shows under All-time. §7/ft profit estimate remove §atakes it out."
+                                            else "§cCouldn't get prices from the Bazaar, so the estimate wasn't added. Try again in a moment.",
+                                        )
+                                    }
+                                    1
+                                },
+                            )
                             .then(
                                 ClientCommands.literal("remove").executes {
                                     val count = ProfitTracker.removeEstimate()

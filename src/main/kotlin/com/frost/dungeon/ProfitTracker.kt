@@ -348,7 +348,16 @@ object ProfitTracker {
         val total = ModConfig.isProfitTotal()
         val hidden = ModConfig.getProfitHidden()
         val out = mutableListOf<List<Part>>()
-        out += listOf(Part("§b§l${shownFloor()} Profit Tracker §7(${if (total) "All-time" else "Session"})"))
+        val collapsed = ModConfig.isProfitCollapsed()
+        // The arrow folds the list up, or opens it again - with your inventory open, like the buttons.
+        out += listOf(
+            Part(if (collapsed) "§7▶ " else "§7▼ ") { ModConfig.setProfitCollapsed(!collapsed) },
+            Part("§b§l${shownFloor()} Profit Tracker §7(${if (total) "All-time" else "Session"})"),
+        )
+        if (collapsed) {
+            if (s.looted > 0) out += listOf(Part("§eProfit: ${coins(s.profit)} coins"))
+            return out
+        }
         if (interactive) {
             val buttons = mutableListOf(
                 Part(if (total) "§7[Session]" else "§a[Session]") { ModConfig.setProfitTotal(false) },

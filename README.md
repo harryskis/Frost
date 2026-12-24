@@ -198,7 +198,7 @@ Each alert's message, color, position, size, duration and sound can be changed, 
 - Each run you finish is recorded (floor, party, start and end). When you open its chests at Croesus, by hand or with Auto Croesus, Frost matches the run from its tooltip (floor, players and "Completed: 5 hours ago") and adds what was in each chest.
 - Drops are colored by rarity, and ultimate enchantment books (like Legion) are pink.
 - It lists every drop at live prices, then the **Chest Costs**, **Dungeon Chest Keys** and **Kismet Feathers** used, the **Profit**, **Profit/Hour (runs)** (time inside runs), **Profit/Hour (real)** (queueing and warping included, breaks over 5 minutes left out), and the average profit and time per run.
-- Open your inventory in the hub to switch between **Session** and **All-time**, change floor, or reset the session. Drag a drop to move it (the order is saved; it starts with Third Master Star, Legion I, Wither Essence, Undead Essence and Shadow Fury), or click one to leave it out of the profit. Legion I is always listed, even past **Drops Shown**.
+- Open your inventory in the hub to switch between **Session** and **All-time**, change floor, or reset the session. Click the arrow by the title to fold the list up to just the profit, or open it again. Drag a drop to move it (the order is saved; it starts with Third Master Star, Legion I, Wither Essence, Undead Essence and Shadow Fury), or click one to leave it out of the profit. Legion I is always listed, even past **Drops Shown**.
 - Runs played without Frost, or before it was installed, can't be matched, so their chests aren't counted.
 - `/ft profit session` resets the session. `/ft profit reset` forgets every run of the floor showing. Runs are kept in `config/frost-profit.json`.
 
