@@ -9,6 +9,7 @@ import com.frost.dungeon.BloodTimer
 import com.frost.dungeon.Croesus
 import com.frost.parsing.DungeonKey
 import com.frost.dungeon.FunnyMap
+import com.frost.dungeon.ProfitTracker
 import com.frost.dungeon.FunnyMapLayout
 import com.frost.dungeon.KeyPickup
 import com.frost.qol.ChatRegex
@@ -48,6 +49,7 @@ class HudEditScreen(private val parent: Screen?) : Screen(Component.literal("Fro
         val map = if (ModConfig.isFunnyMapEnabled()) MapElement().also(::add) else null
         if (ModConfig.isTotalSecretsEnabled()) add(MapInfoElement(map))
         if (ModConfig.isCroesusEnabled() && ModConfig.isCroesusHudEnabled()) add(CroesusElement())
+        if (ModConfig.isProfitTrackerEnabled()) add(ProfitElement())
         if (ModConfig.isBloodTimerEnabled()) {
             add(
                 TextElement(
@@ -313,6 +315,21 @@ class HudEditScreen(private val parent: Screen?) : Screen(Component.literal("Fro
             ModConfig.setCroesusHudPosition(x, y)
             ModConfig.setCroesusHudScale(scale)
         }
+    }
+
+    private inner class ProfitElement : PixelElement("Profit Tracker", ModConfig.getProfitHudX(), ModConfig.getProfitHudY(), ModConfig.getProfitHudScale()) {
+        override val width get() = ProfitTracker.hudSize(scale).first.toDouble()
+        override val height get() = ProfitTracker.hudSize(scale).second.toDouble()
+
+        override fun clamp() {
+            val (clampedX, clampedY) = ProfitTracker.clampHud(x, y, scale)
+            x = clampedX
+            y = clampedY
+        }
+
+        override fun draw(context: GuiGraphicsExtractor) = ProfitTracker.drawAt(context, x, y, scale)
+
+        override fun save() = ModConfig.setProfitHudPlacement(x, y, scale)
     }
 
     /** A [TextAlerts] text: placed by its center as a fraction of the screen, at a size in percent. */

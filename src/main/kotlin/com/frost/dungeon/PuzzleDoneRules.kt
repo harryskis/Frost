@@ -52,6 +52,10 @@ object PuzzleDoneRules {
      * room as last seen, [previous], and now there are none. Null if you weren't in the room. */
     fun lastBlazeKilled(previous: Int?, now: Int): Boolean = previous != null && previous > 0 && now == 0
 
+    /** After a failed Blaze, whether its blazes have been cleared away or brought back by an Architect's First
+     * Draft since last seen, [previous] - null if you weren't in the room: there are none now, or more. */
+    fun blazesReset(previous: Int?, now: Int): Boolean = previous != null && (now == 0 || now > previous)
+
     /** Creeper Beams is finished the moment its reward chest appears: there are more chests in the
      * room than as last seen, [previous] - null if you weren't in the room. */
     fun chestAppeared(previous: Int?, now: Int): Boolean = previous != null && now > previous

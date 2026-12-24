@@ -13,6 +13,8 @@ import com.frost.config.BLOOD_MESSAGE_MAX_LENGTH
 import com.frost.config.DEFAULT_BLOOD_DONE_COLOR
 import com.frost.config.DEFAULT_BLOOD_TIMER_COLOR
 import com.frost.config.DEFAULT_BLOOD_WARNING_COLOR
+import com.frost.config.DEFAULT_DOORMAN_READY_COLOR
+import com.frost.party.PartyClassRules
 import com.frost.config.DEFAULT_INSTACLEAR_COLOR
 import com.frost.config.MAX_BLOOD_KILL_SECONDS
 import com.frost.config.MAX_BLOOD_WARNING_SECONDS
@@ -46,6 +48,7 @@ import com.frost.config.DEFAULT_CROESUS_WARNING_AT
 import com.frost.config.DEFAULT_HUD_BACKGROUND_COLOR
 import com.frost.config.CROESUS_CHEST_LIMIT
 import com.frost.config.MIN_HUD_SCALE
+import com.frost.config.MAX_PROFIT_ITEMS_SHOWN
 import com.frost.config.MAX_HUD_SCALE
 import com.frost.config.ModConfig
 import com.frost.dungeon.AimAssist
@@ -365,6 +368,7 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
                 mapCycleHelperFeature().cheat(),
                 autoPartyFeature().legitOnly(),
                 croesusFeature(),
+                profitTrackerFeature(),
             ),
         ),
         GuiPanel(
@@ -1111,7 +1115,7 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
             ),
             ToggleSetting(
                 "Auto Restart on IC",
-                "Queues the same floor again with /joininstance after an instaclear, 30 seconds after the \"entered The Catacombs\" message, when Hypixel lets you queue again, then clicks the re-queue button in chat and the floor in the menu it opens. Only the party leader can.",
+                "Queues the same floor again with /joininstance after an instaclear, 30 seconds after the \"entered The Catacombs\" message, when Hypixel lets you queue again, then clicks the re-queue button in chat and the floor in the menu it opens. If someone else leads the party, it says \"!m5\" (or whichever floor) in party chat instead, for their mod to queue it.",
                 ModConfig::isAutoRestartOnInstaclearEnabled,
                 ModConfig::setAutoRestartOnInstaclearEnabled,
             ),
@@ -1120,7 +1124,7 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
 
     private fun bloodTimerFeature() = GuiFeature(
         "Blood Timer",
-        "Shows on screen how long it's been since the blood door opened, warns you to get back to blood a few seconds before the Kill Alert's time, and can alert you when it comes. The timer goes away at that time.",
+        "Shows on screen how long it's been since the blood door opened, can warn you to get back to blood a few seconds before the Kill Alert's time, and can alert you when it comes. The timer goes away at that time.",
         ModConfig::isBloodTimerEnabled,
         ModConfig::setBloodTimerEnabled,
         listOf(
@@ -1132,10 +1136,10 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
             ),
             ChoiceSetting(
                 "Time",
-                "Tick Time is a stopwatch from the moment blood opens. Real Time counts the server's ticks, 20 a second, so it slows down with lag. The warning and the Kill Alert go by the same clock as the timer.",
+                "Tick Time counts the server's ticks, 20 a second, the way NoammAddons' splits do, so it slows down with lag. Real Time is a stopwatch from the moment blood opens. The warning and the Kill Alert go by the same clock as the timer.",
                 listOf("Tick Time", "Real Time"),
-                { if (ModConfig.isBloodTimerServerTicks()) 1 else 0 },
-                { ModConfig.setBloodTimerServerTicks(it == 1) },
+                { if (ModConfig.isBloodTimerServerTicks()) 0 else 1 },
+                { ModConfig.setBloodTimerServerTicks(it == 0) },
             ),
             ActionSetting("Move Timer", "Drag the timer to move it. Hold it and scroll to resize.") {
                 open(
@@ -1162,9 +1166,15 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
                 ModConfig::setBloodTimerSize,
             ),
             ColorSetting("Timer Color", "The timer's color.", DEFAULT_BLOOD_TIMER_COLOR, ModConfig::getBloodTimerColor, ModConfig::setBloodTimerColor),
-            SliderSetting(
+            ToggleSetting(
                 "Return to Blood Warning",
-                "How long before the Kill Alert's time to warn you to get back to blood.",
+                "Warns you to get back to blood a few seconds before the Kill Alert's time.",
+                ModConfig::isBloodWarningEnabled,
+                ModConfig::setBloodWarningEnabled,
+            ),
+            SliderSetting(
+                "Warning Time",
+                "How long before the Kill Alert's time the Return to Blood warning comes.",
                 MIN_BLOOD_WARNING_SECONDS,
                 MAX_BLOOD_WARNING_SECONDS,
                 "s",
@@ -1292,7 +1302,7 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
 
     private fun partyFinderWarnFeature() = GuiFeature(
         "Party Finder Warn",
-        "When someone joins through Party Finder, checks their profile and warns the party in party chat about anything toggled below, all in one line: \"[Frost] Warning <name> for: Missing 32 Prince shards\". The shard and armor checks need a Hypixel API key.",
+        "When someone joins through Party Finder, checks their profile and warns the party in party chat about anything toggled below, all in one line: \"[Frost] Warning <name> for: Missing 32 Prince shards\". The shard, armor, Spirit pet and completions checks need a Hypixel API key.",
         ModConfig::isPartyFinderWarnEnabled,
         ModConfig::setPartyFinderWarnEnabled,
         listOf(
@@ -1319,6 +1329,18 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
                 "Warns when any armor piece they're wearing has Thorns or Reflection on it. Needs their inventory API on.",
                 ModConfig::isPfWarnArmor,
                 ModConfig::setPfWarnArmor,
+            ),
+            ToggleSetting(
+                "Legendary Spirit Pet",
+                "Warns when they don't own a Legendary Spirit pet (an Epic one holding a Tier Boost counts). With one, the first death in a run only costs 1 score instead of 2.",
+                ModConfig::isPfWarnSpirit,
+                ModConfig::setPfWarnSpirit,
+            ),
+            ToggleSetting(
+                "Floor Completions",
+                "Warns when they have fewer than 5 completions of the normal floor your group's queued for: an M5 or F5 group checks their F5 completions. The floor's read from the Group Builder menu, so this only works for groups you made.",
+                ModConfig::isPfWarnCompletions,
+                ModConfig::setPfWarnCompletions,
             ),
             ToggleSetting(
                 "Shitter List",
@@ -1349,8 +1371,40 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
                 ModConfig::setLeapMenuClassFixEnabled,
             ),
             SliderSetting("Menu Scale", "How big the leap menu is.", MIN_LEAP_MENU_SCALE, MAX_LEAP_MENU_SCALE, "%", ModConfig::getLeapMenuScale, ModConfig::setLeapMenuScale),
-            ToggleSetting("Leap Keybinds", "Press 1, 2, 3 or 4 to leap to the player in that spot: top left, top right, bottom left, bottom right.", ModConfig::isLeapMenuKeysEnabled, ModConfig::setLeapMenuKeysEnabled),
+            ToggleSetting("Leap Keybinds", "Press 1, 2, 3 or 4 to leap to the player in that spot: top left, top right, bottom left, bottom right. With Blood Rush Helper's layout, 3 is the doorman in the middle and 4 is below them.", ModConfig::isLeapMenuKeysEnabled, ModConfig::setLeapMenuKeysEnabled),
             ToggleSetting("Announce Leap", "Says \"Leaping to <name>!\" in party chat when you leap.", ModConfig::isLeapAnnounceEnabled, ModConfig::setLeapAnnounceEnabled),
+            DropdownSetting(
+                "Blood Rush Helper",
+                "While you're playing Mage or Archer, puts the doorman right in the middle of the leap menu, under your cursor as the menu opens, so leaping to them takes no mouse movement. Your other teammates go two above and one below. Goes back to the usual grid as soon as the blood key is picked up.",
+                listOf(
+                    ToggleSetting(
+                        "Blood Rush Helper",
+                        "Turns the doorman layout on.",
+                        ModConfig::isBloodRushHelperEnabled,
+                        ModConfig::setBloodRushHelperEnabled,
+                    ),
+                    SelectorSetting(
+                        "Doorman",
+                        "The class that opens the wither doors.",
+                        PartyClassRules.CLASSES,
+                        { PartyClassRules.CLASSES.indexOf(ModConfig.getBloodRushDoorman()) },
+                        { ModConfig.setBloodRushDoorman(PartyClassRules.CLASSES[it]) },
+                    ),
+                    ToggleSetting(
+                        "Light Up at Door",
+                        "Lights the doorman's box up once they're right next to a wither door that's still shut, so you know to leap.",
+                        ModConfig::isBloodRushDoorHighlightEnabled,
+                        ModConfig::setBloodRushDoorHighlightEnabled,
+                    ),
+                    ColorSetting("Light Up Color", "The color the doorman's box lights up.", DEFAULT_DOORMAN_READY_COLOR, ModConfig::getBloodRushDoorColor, ModConfig::setBloodRushDoorColor),
+                ),
+            ),
+            ToggleSetting(
+                "Auto Leap",
+                "The moment chat says someone opened a wither door (\"Steve opened a WITHER door!\"), uses the Spirit Leap or Infinileap in your hotbar and leaps to them, then goes back to what you were holding. Not when you opened it yourself.\n\nWith Announce Leap on, says who you're leaping to in party chat.",
+                ModConfig::isAutoLeapEnabled,
+                ModConfig::setAutoLeapEnabled,
+            ).cheat(),
             ToggleSetting(
                 "Leap Fix",
                 "After a spirit leap, faces you the way the player you leaped to was facing when you clicked them - turned as you arrive, like RSM's Rotate Fix. Works from Hypixel's own leap menu too.",
@@ -1515,6 +1569,27 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
         ModConfig::isLagTimeEnabled,
         ModConfig::setLagTimeEnabled,
         emptyList(),
+    )
+
+    private fun profitTrackerFeature() = GuiFeature(
+        "Profit Tracker",
+        "In the Dungeon Hub, shows what your runs' Croesus chests were worth, per floor: every drop at live prices, chest costs, Dungeon Chest Keys and Kismet Feathers, the profit, and the profit per hour, over time in runs and over real time with queueing included. Runs are recorded as you finish them and matched to their chests when you open them at Croesus, by hand or with Auto Croesus. Open your inventory in the hub to switch between Session and All-time, change floor, drag drops to reorder them, or click one to leave it out. /ft profit reset forgets the floor showing.",
+        ModConfig::isProfitTrackerEnabled,
+        ModConfig::setProfitTrackerEnabled,
+        listOf(
+            ActionSetting("Move HUD", "Drag the tracker to move it. Scroll over it to resize.") { open(HudEditScreen(this)) },
+            SliderSetting(
+                "Drops Shown",
+                "How many drops are listed, most valuable first. The rest are added up in one line.",
+                1,
+                MAX_PROFIT_ITEMS_SHOWN,
+                "",
+                ModConfig::getProfitItemsShown,
+                ModConfig::setProfitItemsShown,
+            ),
+            ToggleSetting("Background", "A box behind the tracker.", ModConfig::isProfitHudBackgroundEnabled, ModConfig::setProfitHudBackgroundEnabled),
+            ColorSetting("Background Color", "The color of the box behind the tracker.", DEFAULT_HUD_BACKGROUND_COLOR, ModConfig::getProfitHudBackgroundColor, ModConfig::setProfitHudBackgroundColor),
+        ),
     )
 
     private fun croesusFeature() = GuiFeature(

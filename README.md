@@ -141,11 +141,11 @@ Any room not listed is worth **1**. `/frost roomweights reset` restores these.
 
 **Instaclear Detection**: shows "Instacleared" when a blood rush room is opened before its mobs spawned. That room clears at once and its key never drops.
 - It can also tell your party `[Frost] <Room> Instacleared`.
-- **Auto Restart on IC** queues the same floor again 30 seconds after the "entered The Catacombs" message, then clicks the re-queue button in chat and the floor in the menu it opens (party leader only).
+- **Auto Restart on IC** queues the same floor again 30 seconds after the "entered The Catacombs" message, then clicks the re-queue button in chat and the floor in the menu it opens. If someone else leads the party, it says "!m5" (or whichever floor) in party chat instead, for their mod to queue it.
 
-**Blood Timer**: once the blood door opens, shows how long it's been. **Tick Time** (the default) is a stopwatch from the moment blood opens; **Real Time** counts the server's ticks, so it slows down with lag.
+**Blood Timer**: once the blood door opens, shows how long it's been. **Tick Time** (the default) counts the server's ticks the way NoammAddons' splits do, so it slows down with lag; **Real Time** is a stopwatch from the moment blood opens.
 - **Kill Alert** ("Kill Mobs!") fires once the **Kill Alert Time** (10 to 30 seconds, 20 by default) has passed, then the timer disappears.
-- **Return to Blood Warning** alerts you 1 to 5 seconds before the Kill Alert.
+- **Return to Blood Warning** alerts you 1 to 5 seconds before the Kill Alert (**Warning Time**). It can be turned off.
 - Both alerts go by the same clock as the timer, so they fire right as it reaches their time.
 - **Only on Mage** limits it to runs where you're Mage.
 
@@ -158,7 +158,9 @@ Each alert's message, color, position, size, duration and sound can be changed, 
   - **Fix Class Bug** (off by default): Frost remembers everyone's class for your party, so when Hypixel swaps classes around before a run, nobody moves. A class only changes when that player picks a new one ("Steve selected the Mage Class!"). When someone leaves, whoever joins next takes their class. Off, it goes by the tab list's classes like a normal leap menu.
   - **Leap Order**: A-Z Class (the default), A-Z Name, Odin Sorting or No Sorting. Also **Menu Scale**, **Leap Keybinds** and **Announce Leap**.
   - `/ft classes` lists the classes it remembers. `/ft class <name> <class>` fixes one, and `/ft class reset` forgets them all.
+  - **Blood Rush Helper** (off by default): while you're Mage or Archer, puts the **Doorman** (a class picked from a list, Healer by default) right in the middle of the menu, under your cursor as it opens, so leaping to them takes no mouse movement. Everyone else goes two above and one below, and it goes back to the usual grid as soon as the blood key is picked up. **Light Up at Door** lights their box up (lime green by default) once they're right next to a wither door that's still shut.
   - **Leap Fix** (Cheat mode): after a spirit leap, turns you to face where the player you leaped to was looking. Port of RSM's Rotate Fix. It works from Hypixel's own leap menu too.
+  - **Auto Leap** (Cheat mode): the moment chat says someone opened a wither door, uses the Spirit Leap or Infinileap in your hotbar and leaps to them, then goes back to what you were holding.
 - **Glass Doors**: makes the entrance door (and optionally wither doors) see-through on your screen. They still block you and open normally.
 - **Star Mob ESP**: highlights starred mobs through walls, as an outline or a filled box, in your chosen color.
 - **Fairy Door ESP**: highlights the wither door out of the fairy room through walls. Choose **Outline** or **Filled Outline**, the **Outline Width**, and the **Outline Color** and **Fill Color**. **Only Near Fairy**, on by default, shows it only while you're in the fairy room or the room before it.
@@ -172,7 +174,7 @@ Each alert's message, color, position, size, duration and sound can be changed, 
 
 **Puzzle Done Messages**: sends "Blaze Done!", "Tic Tac Toe Done!" or "Creeper Beams Done!" to party chat when you finish that puzzle, each with its own toggle.
 - It goes out the moment the puzzle finishes: the last blaze dying, the Creeper Beams creeper starting to ignite, or your last Tic Tac Toe move once the bot can only tie. Only the solver sends it.
-- Each is sent at most once per run, and not if someone already said it.
+- Each is sent at most once per run, and not if someone already said it. After a failed puzzle is reset with an Architect's First Draft, it's sent when you finish it the second time.
 
 **Auto Refill**: as you enter each dungeon, tops up your ender pearls (to 16) and Superboom TNT (to 64) from your sacks with Odin's `/od ep` and `/od sb`, two seconds apart. Each has its own toggle. Needs Odin installed.
 
@@ -182,14 +184,23 @@ Each alert's message, color, position, size, duration and sound can be changed, 
 - `/frost shitters add | remove | reason | list | reload` manages your own additions.
 
 **Party Finder Warn**: when someone joins through Party Finder, checks their profile and warns your party in party chat.
-- Each check has its own toggle: **Murkbat Shards**, **Prince Shards** and **Folf Shards** (not maxed, with how many are missing), **Thorns / Reflection** (on any armor piece they're wearing) and **Shitter List**.
+- Each check has its own toggle: **Murkbat Shards**, **Prince Shards** and **Folf Shards** (not maxed, with how many are missing), **Thorns / Reflection** (on any armor piece they're wearing), **Legendary Spirit Pet** (they don't own one, so their first death would cost 2 score instead of 1; an Epic one with a Tier Boost counts), **Floor Completions** (fewer than 5 completions of the normal floor your group is queued for, since a run goes slower with anyone under 5: an M5 group checks F5) and **Shitter List**.
 - Everything found goes in one line, like `[Frost] Warning Bdlt for: Missing 32 Prince shards, Thorns on armor`. A listed player gets `Warning: Bdlt is on the shitter list for: <reason>`.
-- The shard and armor checks need a Hypixel API key, and the armor check needs the player's inventory API on.
+- The shard, armor, Spirit pet and completions checks need a Hypixel API key, and the armor check needs the player's inventory API on.
+- The completions check reads the floor from the Group Builder menu, so it only runs for groups you made.
 
 ### Croesus
 
 **Croesus**: a movable HUD showing `Unopened Chests: xx/60`, with a big red warning at 55 or more.
 - **HUD Look**: the **Label** (Unopened Chests, Croesus, Chests or just the count), **HUD Scale**, **Text Color**, **Text Shadow**, a **Background** and its color, **Warn At** (how many chests turn it to the **Warning Color**) and the on-screen **Warning Alert**.
+
+**Profit Tracker**: in the Dungeon Hub, shows what your runs' Croesus chests were worth, per floor, laid out like SkyHanni's trackers.
+- Each run you finish is recorded (floor, party, start and end). When you open its chests at Croesus, by hand or with Auto Croesus, Frost matches the run from its tooltip (floor, players and "Completed: 5 hours ago") and adds what was in each chest.
+- Drops are colored by rarity, and ultimate enchantment books (like Legion) are pink.
+- It lists every drop at live prices, then the **Chest Costs**, **Dungeon Chest Keys** and **Kismet Feathers** used, the **Profit**, **Profit/Hour (runs)** (time inside runs), **Profit/Hour (real)** (queueing and warping included, breaks over 5 minutes left out), and the average profit and time per run.
+- Open your inventory in the hub to switch between **Session** and **All-time**, change floor, or reset the session. Drag a drop to move it (the order is saved; it starts with Third Master Star, Legion I, Wither Essence, Undead Essence and Shadow Fury), or click one to leave it out of the profit. Legion I is always listed, even past **Drops Shown**.
+- Runs played without Frost, or before it was installed, can't be matched, so their chests aren't counted.
+- `/ft profit session` resets the session. `/ft profit reset` forgets every run of the floor showing. Runs are kept in `config/frost-profit.json`.
 
 **Auto Croesus**: claims your run chests for you. Stand next to Croesus, open its menu, and click **Start** on the panel beside it.
 - It works from your oldest run to your newest.
@@ -248,7 +259,7 @@ Every app that controls Spotify needs its own free Spotify developer app. Frost 
 
 ## Use at your own risk
 
-Some features act for you: **Auto Croesus** clicks menus, **Map Cycle** and **Auto Party** send commands, **M5 Auto Ult** presses a key, and **Aim Assist** and **Leap Fix** move your camera. Hypixel's rules don't allow automating actions like these. All of them are off by default, and using them is your choice.
+Some features act for you: **Auto Croesus** clicks menus, **Map Cycle** and **Auto Party** send commands, **M5 Auto Ult** presses a key, and **Aim Assist** and **Leap Fix** move your camera. **Auto Leap** uses your leap for you. Hypixel's rules don't allow automating actions like these. All of them are off by default, and using them is your choice.
 
 ## Commands
 

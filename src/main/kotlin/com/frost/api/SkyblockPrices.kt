@@ -33,6 +33,7 @@ object SkyblockPrices {
     @Volatile private var bazaar: Map<String, Double> = emptyMap()
     @Volatile private var bins: Map<String, Double> = emptyMap()
     @Volatile private var idsByName: Map<String, String> = emptyMap()
+    @Volatile private var tiersById: Map<String, String> = emptyMap()
     @Volatile private var updatedAt = 0L
     private var pending: CompletableFuture<Boolean>? = null
 
@@ -45,14 +46,17 @@ object SkyblockPrices {
         pending?.takeIf { !it.isDone }?.let { return it }
         val bazaarFetch = get(BAZAAR_URL).thenApply { it?.let(::parseBazaar) }
         val binFetches = BIN_URLS.map { url -> get(url).thenApply { it?.let(::parseBins) } }
-        val itemsFetch = if (idsByName.isEmpty()) get(ITEMS_URL).thenApply { it?.let(::parseItemNames) } else CompletableFuture.completedFuture(null)
+        val itemsFetch = if (idsByName.isEmpty()) get(ITEMS_URL).thenApply { it?.let(::parseItems) } else CompletableFuture.completedFuture(null)
         val all = listOf(bazaarFetch, itemsFetch) + binFetches
         val future = CompletableFuture.allOf(*all.toTypedArray()).thenApply {
             val newBazaar = bazaarFetch.join() ?: return@thenApply false
             bazaar = newBazaar
             val newBins = binFetches.mapNotNull { it.join() }
             if (newBins.isNotEmpty()) bins = newBins.fold(HashMap()) { merged, next -> merged.apply { putAll(next) } }
-            itemsFetch.join()?.let { idsByName = it }
+            itemsFetch.join()?.let { (ids, tiers) ->
+                idsByName = ids
+                tiersById = tiers
+            }
             updatedAt = System.currentTimeMillis()
             logger.info("Prices updated: ${bazaar.size} Bazaar, ${bins.size} BIN, ${idsByName.size} item names")
             true
@@ -74,6 +78,9 @@ object SkyblockPrices {
 
     /** The Skyblock ID of the item called [name], or null if no item has that name. */
     fun idForName(name: String): String? = idsByName[name]
+
+    /** [id]'s rarity, like "EPIC", or null if it isn't known. */
+    fun tierOf(id: String): String? = tiersById[id]
 
     private fun get(url: String): CompletableFuture<String?> {
         val request = HttpRequest.newBuilder()
@@ -103,15 +110,18 @@ object SkyblockPrices {
         JsonParser.parseString(body).asJsonObject.entrySet().associate { (id, price) -> id to price.asDouble }
     }.getOrNull()
 
-    // Starred dungeon items share their plain version's name, and a chest only ever holds the plain one.
-    private fun parseItemNames(body: String): Map<String, String>? = runCatching {
+    // Each name's ID, and each ID's rarity. Starred dungeon items share their plain version's name, and a
+    // chest only ever holds the plain one.
+    private fun parseItems(body: String): Pair<Map<String, String>, Map<String, String>>? = runCatching {
         val result = HashMap<String, String>()
+        val tiers = HashMap<String, String>()
         for (item in JsonParser.parseString(body).asJsonObject.getAsJsonArray("items")) {
             val obj = item.asJsonObject
             val id = obj.get("id")?.asString ?: continue
             val name = obj.get("name")?.asString?.let(TextUtils::stripFormatting) ?: continue
+            obj.get("tier")?.asString?.let { tiers[id] = it }
             if (!id.startsWith("STARRED_")) result.putIfAbsent(name, id)
         }
-        result
+        result to tiers
     }.getOrNull()
 }

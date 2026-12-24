@@ -83,4 +83,17 @@ class PuzzleDoneRulesTest {
         assertFalse(PuzzleDoneRules.creeperIgnited(true, true))
         assertFalse(PuzzleDoneRules.creeperIgnited(false, false))
     }
+
+    @Test
+    fun `a failed Blaze is reset once its blazes vanish or come back`() {
+        // Failing clears them away, and a First Draft brings them back.
+        assertTrue(PuzzleDoneRules.blazesReset(previous = 6, now = 0))
+        assertTrue(PuzzleDoneRules.blazesReset(previous = 0, now = 10))
+        assertTrue(PuzzleDoneRules.blazesReset(previous = 3, now = 10))
+        // Still the old ones, or just walked in.
+        assertFalse(PuzzleDoneRules.blazesReset(previous = 6, now = 5))
+        assertFalse(PuzzleDoneRules.blazesReset(previous = null, now = 10))
+        // Hypixel's fail line names the puzzle.
+        assertEquals(Puzzle.BLAZE, PuzzleDoneRules.failedInChat("PUZZLE FAIL! Steve killed a Blaze in the wrong order! Yikes!"))
+    }
 }

@@ -113,6 +113,21 @@ data class ModConfigData(
     var croesusHudShadow: Boolean = true,
     var croesusHudBackground: Boolean = false,
     var croesusHudBackgroundColor: Int = DEFAULT_HUD_BACKGROUND_COLOR,
+    // Profit Tracker - see com.frost.dungeon.ProfitTracker. Its runs are kept in frost-profit.json, not here.
+    // profitFloor is the floor it shows, blank for the last one played; profitTotal shows every run
+    // instead of this session's; profitHidden are drops left out of the profit.
+    var profitTrackerEnabled: Boolean = true,
+    var profitHudX: Int = 4,
+    var profitHudY: Int = 40,
+    var profitHudScale: Float = 1f,
+    var profitHudBackground: Boolean = true,
+    var profitHudBackgroundColor: Int = DEFAULT_HUD_BACKGROUND_COLOR,
+    var profitItemsShown: Int = DEFAULT_PROFIT_ITEMS_SHOWN,
+    var profitFloor: String = "",
+    var profitTotal: Boolean = false,
+    var profitHidden: MutableSet<String> = mutableSetOf(),
+    // The order drops are listed in, as dragged; drops not in it come after, most valuable first.
+    var profitOrder: MutableList<String> = DEFAULT_PROFIT_ORDER.toMutableList(),
     // Auto Croesus - see com.frost.dungeon.AutoCroesus. The delay between clicks in milliseconds,
     // and how far a second chest has to beat a Dungeon Chest Key's price, in thousands of coins.
     var autoCroesusEnabled: Boolean = false,
@@ -205,18 +220,22 @@ data class ModConfigData(
     var autoPartyNames: MutableList<String> = mutableListOf(),
     // Party Finder Warn - see com.frost.party.PartyFinderWarn. Warns the party about someone joining
     // through Party Finder without maxed Murkbat, Prince or Folf shards, with Thorns or Reflection on
-    // their armor, or on the shitter list.
+    // their armor, with no Legendary Spirit pet, or on the shitter list.
     var partyFinderWarnEnabled: Boolean = false,
     var pfWarnMurkbat: Boolean = true,
     var pfWarnPrince: Boolean = true,
     var pfWarnFolf: Boolean = true,
     var pfWarnArmor: Boolean = true,
+    var pfWarnSpirit: Boolean = true,
+    var pfWarnCompletions: Boolean = true,
     var pfWarnShitter: Boolean = true,
     // Presses the drop key shortly after entering the M5 boss - see com.frost.dungeon.M5AutoUlt.
     var m5AutoUltEnabled: Boolean = false,
     // Faces the way a spirit leap's target is facing - see com.frost.dungeon.LeapFix.
     var leapFixEnabled: Boolean = false,
     var leapFixTimeout: Int = com.frost.dungeon.LeapFixRules.DEFAULT_TIMEOUT_TICKS,
+    // Leaps to whoever opens a wither door - see com.frost.dungeon.AutoLeap. A cheat.
+    var autoLeapEnabled: Boolean = false,
     // Leap Menu - see com.frost.dungeon.LeapMenu. leapMenuSort is a LeapMenuRules.Sort index.
     var leapMenuEnabled: Boolean = true,
     var leapMenuSort: Int = 0,
@@ -225,6 +244,12 @@ data class ModConfigData(
     // Goes by the classes Frost remembers (PartyClasses) instead of the tab list's, so the class bug can't shuffle them.
     var leapMenuClassFix: Boolean = false,
     var leapAnnounce: Boolean = false,
+    // Blood Rush Helper - see com.frost.dungeon.LeapMenu. As Mage or Archer, puts the doorman (a class, Healer by
+    // default) in the middle of the leap menu, and lights their box up once they're at a closed wither door.
+    var bloodRushHelper: Boolean = false,
+    var bloodRushDoorman: String = DEFAULT_DOORMAN,
+    var bloodRushDoorHighlight: Boolean = true,
+    var bloodRushDoorColor: Int = DEFAULT_DOORMAN_READY_COLOR,
     // A box through walls around the fairy room's way out - also com.frost.dungeon.DungeonEsp.
     // Dungeon Map room colors chosen in the menu, by room type. A type that's missing uses its Map Style's own.
     var mapRoomColors: MutableMap<String, Int> = mutableMapOf(),
@@ -315,14 +340,16 @@ data class ModConfigData(
     var autoUpdateBetas: Boolean = false,
     // Blood Timer - see com.frost.dungeon.BloodTimer. The time since the blood door opened, where
     // it's shown and how, then the Return to Blood warning and the Kill Alert, and their sound. The timer
-    // goes by a stopwatch ("Tick Time") unless bloodTimerServerTicks is on ("Real Time": the server's ticks).
+    // goes by the server's ticks ("Tick Time") unless bloodTimerStopwatch is on ("Real Time": a stopwatch).
+    // It replaced bloodTimerServerTicks, whose names were the other way round, so everyone starts on Tick Time.
     var bloodTimerEnabled: Boolean = false,
     var bloodTimerMageOnly: Boolean = false,
-    var bloodTimerServerTicks: Boolean = false,
+    var bloodTimerStopwatch: Boolean = false,
     var bloodTimerX: Float = DEFAULT_BLOOD_TIMER_X,
     var bloodTimerY: Float = DEFAULT_BLOOD_TIMER_Y,
     var bloodTimerSize: Int = DEFAULT_BLOOD_TIMER_SIZE,
     var bloodTimerColor: Int = DEFAULT_BLOOD_TIMER_COLOR,
+    var bloodWarningEnabled: Boolean = true,
     var bloodWarningSeconds: Int = DEFAULT_BLOOD_WARNING_SECONDS,
     var bloodWarningMessage: String = DEFAULT_BLOOD_WARNING_MESSAGE,
     var bloodWarningColor: Int = DEFAULT_BLOOD_WARNING_COLOR,
@@ -410,6 +437,10 @@ const val DEFAULT_CROESUS_WARNING_COLOR = 0xFFFF2020.toInt()
 const val DEFAULT_CROESUS_WARNING_AT = 55
 const val CROESUS_CHEST_LIMIT = 60
 const val DEFAULT_HUD_BACKGROUND_COLOR = 0x90000000.toInt()
+const val DEFAULT_PROFIT_ITEMS_SHOWN = 12
+const val MAX_PROFIT_ITEMS_SHOWN = 40
+// The Profit Tracker's drops, first in this order until they're dragged around: the ones that matter most from M5.
+val DEFAULT_PROFIT_ORDER = listOf("Third Master Star", "Enchanted Book (Legion I)", "Wither Essence", "Undead Essence", "Shadow Fury")
 const val DEFAULT_OUTLINE_COLOR = 0xFF000000.toInt()
 const val DEFAULT_MAP_INFO_TEXT_COLOR = 0xFFFFFFFF.toInt()
 // Pink, like the fairy room on the map, and a see-through version to fill the door with.
@@ -455,6 +486,8 @@ const val MIN_BLOOD_KILL_SECONDS = 10
 const val MAX_BLOOD_KILL_SECONDS = 30
 const val DEFAULT_BLOOD_WARNING_MESSAGE = "Return to Blood!"
 const val DEFAULT_BLOOD_WARNING_COLOR = 0xFFFFAA00.toInt()
+const val DEFAULT_DOORMAN = "Healer"
+const val DEFAULT_DOORMAN_READY_COLOR = 0xFF55FF55.toInt()
 const val DEFAULT_BLOOD_DONE_MESSAGE = "Kill Mobs!"
 
 // The Kill Alert's first default, saved into configs before it changed; read as the new one.
@@ -697,6 +730,10 @@ object ModConfig {
     fun setPfWarnFolf(enabled: Boolean) = update { it.pfWarnFolf = enabled }
     fun isPfWarnArmor(): Boolean = get().pfWarnArmor
     fun setPfWarnArmor(enabled: Boolean) = update { it.pfWarnArmor = enabled }
+    fun isPfWarnSpirit(): Boolean = get().pfWarnSpirit
+    fun setPfWarnSpirit(enabled: Boolean) = update { it.pfWarnSpirit = enabled }
+    fun isPfWarnCompletions(): Boolean = get().pfWarnCompletions
+    fun setPfWarnCompletions(enabled: Boolean) = update { it.pfWarnCompletions = enabled }
     fun isPfWarnShitter(): Boolean = get().pfWarnShitter
     fun setPfWarnShitter(enabled: Boolean) = update { it.pfWarnShitter = enabled }
 
@@ -719,10 +756,25 @@ object ModConfig {
     fun setLeapMenuKeysEnabled(enabled: Boolean) = update { it.leapMenuKeys = enabled }
     fun isLeapAnnounceEnabled(): Boolean = get().leapAnnounce
     fun setLeapAnnounceEnabled(enabled: Boolean) = update { it.leapAnnounce = enabled }
+    fun isBloodRushHelperEnabled(): Boolean = get().bloodRushHelper
+    fun setBloodRushHelperEnabled(enabled: Boolean) = update { it.bloodRushHelper = enabled }
+
+    /** The doorman's class - Healer if what's saved isn't one of the five. */
+    fun getBloodRushDoorman(): String = com.frost.party.PartyClassRules.CLASSES.firstOrNull { it.equals(get().bloodRushDoorman.trim(), ignoreCase = true) } ?: DEFAULT_DOORMAN
+    fun setBloodRushDoorman(text: String) = update { it.bloodRushDoorman = text.trim() }
+    fun isBloodRushDoorHighlightEnabled(): Boolean = get().bloodRushDoorHighlight
+    fun setBloodRushDoorHighlightEnabled(enabled: Boolean) = update { it.bloodRushDoorHighlight = enabled }
+    fun getBloodRushDoorColor(): Int = get().bloodRushDoorColor
+    fun setBloodRushDoorColor(argb: Int) {
+        get().bloodRushDoorColor = argb
+    }
 
     fun getLeapFixTimeout(): Int =
         get().leapFixTimeout.coerceIn(com.frost.dungeon.LeapFixRules.MIN_TIMEOUT_TICKS, com.frost.dungeon.LeapFixRules.MAX_TIMEOUT_TICKS)
     fun setLeapFixTimeout(ticks: Int) = update { it.leapFixTimeout = ticks }
+
+    fun isAutoLeapEnabled(): Boolean = get().autoLeapEnabled && isCheatMode()
+    fun setAutoLeapEnabled(enabled: Boolean) = update { it.autoLeapEnabled = enabled }
 
     fun isLeapFixEnabled(): Boolean = get().leapFixEnabled && isCheatMode()
     fun setLeapFixEnabled(enabled: Boolean) {
@@ -952,8 +1004,8 @@ object ModConfig {
     fun isBloodTimerMageOnly(): Boolean = get().bloodTimerMageOnly
     fun setBloodTimerMageOnly(enabled: Boolean) = update { it.bloodTimerMageOnly = enabled }
 
-    fun isBloodTimerServerTicks(): Boolean = get().bloodTimerServerTicks
-    fun setBloodTimerServerTicks(serverTicks: Boolean) = update { it.bloodTimerServerTicks = serverTicks }
+    fun isBloodTimerServerTicks(): Boolean = !get().bloodTimerStopwatch
+    fun setBloodTimerServerTicks(serverTicks: Boolean) = update { it.bloodTimerStopwatch = !serverTicks }
 
     fun getBloodTimerX(): Float = get().bloodTimerX.coerceIn(0f, 1f)
     fun getBloodTimerY(): Float = get().bloodTimerY.coerceIn(0f, 1f)
@@ -971,6 +1023,8 @@ object ModConfig {
         get().bloodTimerColor = argb
     }
 
+    fun isBloodWarningEnabled(): Boolean = get().bloodWarningEnabled
+    fun setBloodWarningEnabled(enabled: Boolean) = update { it.bloodWarningEnabled = enabled }
     fun getBloodWarningSeconds(): Int = get().bloodWarningSeconds.coerceIn(MIN_BLOOD_WARNING_SECONDS, MAX_BLOOD_WARNING_SECONDS)
     fun setBloodWarningSeconds(seconds: Int) = update { it.bloodWarningSeconds = seconds }
 
@@ -1296,6 +1350,36 @@ object ModConfig {
 
     fun getCroesusHudScale(): Float = get().croesusHudScale.coerceIn(MIN_HUD_SCALE, MAX_HUD_SCALE)
     fun setCroesusHudScale(scale: Float) = update { it.croesusHudScale = scale }
+
+    fun isProfitTrackerEnabled(): Boolean = get().profitTrackerEnabled
+    fun setProfitTrackerEnabled(enabled: Boolean) = update { it.profitTrackerEnabled = enabled }
+    fun getProfitHudX(): Int = get().profitHudX
+    fun getProfitHudY(): Int = get().profitHudY
+    fun getProfitHudScale(): Float = get().profitHudScale.coerceIn(MIN_HUD_SCALE, MAX_HUD_SCALE)
+    fun setProfitHudPlacement(x: Int, y: Int, scale: Float) = update {
+        it.profitHudX = x
+        it.profitHudY = y
+        it.profitHudScale = scale
+    }
+    fun isProfitHudBackgroundEnabled(): Boolean = get().profitHudBackground
+    fun setProfitHudBackgroundEnabled(enabled: Boolean) = update { it.profitHudBackground = enabled }
+    fun getProfitHudBackgroundColor(): Int = get().profitHudBackgroundColor
+    fun setProfitHudBackgroundColor(argb: Int) {
+        get().profitHudBackgroundColor = argb
+    }
+    fun getProfitItemsShown(): Int = get().profitItemsShown.coerceIn(1, MAX_PROFIT_ITEMS_SHOWN)
+    fun setProfitItemsShown(count: Int) = update { it.profitItemsShown = count.coerceIn(1, MAX_PROFIT_ITEMS_SHOWN) }
+    fun getProfitFloor(): String = get().profitFloor
+    fun setProfitFloor(floor: String) = update { it.profitFloor = floor }
+    fun isProfitTotal(): Boolean = get().profitTotal
+    fun setProfitTotal(total: Boolean) = update { it.profitTotal = total }
+    fun getProfitHidden(): Set<String> = get().profitHidden ?: emptySet()
+    fun getProfitOrder(): List<String> = get().profitOrder ?: DEFAULT_PROFIT_ORDER
+    fun setProfitOrder(order: List<String>) = update { it.profitOrder = order.distinct().toMutableList() }
+    fun toggleProfitHidden(name: String) = update {
+        val hidden = it.profitHidden ?: mutableSetOf<String>().also { set -> it.profitHidden = set }
+        if (!hidden.remove(name)) hidden += name
+    }
 
     fun getCroesusHudX(): Int = get().croesusHudX
     fun getCroesusHudY(): Int = get().croesusHudY

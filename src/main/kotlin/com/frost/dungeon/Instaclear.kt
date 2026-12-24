@@ -2,6 +2,8 @@ package com.frost.dungeon
 
 import com.frost.config.ModConfig
 import com.frost.gui.TextAlerts
+import com.frost.party.PartyLeader
+import com.frost.party.PartyLeaderRules
 import com.frost.parsing.ChatParser
 import com.frost.util.Sounds
 import com.frost.util.TextUtils
@@ -13,7 +15,8 @@ import net.minecraft.network.chat.Component
 /**
  * Instaclear Detection: when a blood rush room is instacleared (see [InstaclearRules]), shows a message in
  * the middle of the screen and can tell the party in chat. Auto Restart on IC then queues the
- * same floor again, once the 30 seconds Hypixel makes a party wait between runs have passed.
+ * same floor again, once the 30 seconds Hypixel makes a party wait between runs have passed - or,
+ * when someone else leads the party, asks them to in party chat, with "!m5" for M5.
  *
  * Goes by the in-game map, so it works without Dungeon Map on. Which rooms are on the blood rush,
  * and the room's name, come from [FunnyMap]'s world scan, which needs the room's chunk loaded.
@@ -35,6 +38,7 @@ object Instaclear {
     private var joinedAt = 0L
     private var restartAt = 0L
     private var restartInstance: String? = null
+    private var restartFloor: String? = null
 
     fun register() {
         ClientTickEvents.END_CLIENT_TICK.register(::onTick)
@@ -99,8 +103,13 @@ object Instaclear {
         val now = System.currentTimeMillis()
         restartAt = InstaclearRules.restartAt(enteredAt, joinedAt, now)
         restartInstance = instance
+        restartFloor = floor
         val seconds = (restartAt - now + MILLIS_PER_SECOND - 1) / MILLIS_PER_SECOND
-        tell("§7Queueing §f$floor §7again in §f${seconds}s§7.")
+        if (PartyLeader.isSomeoneElse()) {
+            tell("§7Asking the party leader to queue §f$floor §7again in §f${seconds}s§7.")
+        } else {
+            tell("§7Queueing §f$floor §7again in §f${seconds}s§7.")
+        }
     }
 
     private fun onTick(client: Minecraft) {
@@ -113,13 +122,20 @@ object Instaclear {
             joinedAt = 0L
             restartAt = 0L
             restartInstance = null
+            restartFloor = null
         }
         if (joinedAt == 0L && FunnyMap.inCatacombs) joinedAt = System.currentTimeMillis()
         if (restartAt == 0L || System.currentTimeMillis() < restartAt) return
         val instance = restartInstance
+        val restart = restartFloor
         restartAt = 0L
         restartInstance = null
-        if (instance != null && ModConfig.isAutoRestartOnInstaclearEnabled()) {
+        restartFloor = null
+        if (instance == null || restart == null || !ModConfig.isAutoRestartOnInstaclearEnabled()) return
+        if (PartyLeader.isSomeoneElse()) {
+            // Only the leader can queue: ask their mod to, the way a party member would by hand.
+            client.player?.connection?.sendCommand("pc ${PartyLeaderRules.queueCommand(restart)}")
+        } else {
             client.player?.connection?.sendCommand("joininstance $instance")
             RequeueWarp.arm()
         }

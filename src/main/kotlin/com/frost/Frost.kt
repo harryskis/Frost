@@ -4,7 +4,9 @@ import com.frost.api.HypixelApiClient
 import com.frost.config.ModConfig
 import com.frost.dungeon.AimAssist
 import com.frost.dungeon.AutoCroesus
+import com.frost.dungeon.AutoLeap
 import com.frost.dungeon.BloodRushAlert
+import com.frost.dungeon.ProfitTracker
 import com.frost.dungeon.MapInfo
 import com.frost.dungeon.Croesus
 import com.frost.dungeon.DecorationPlayerMatcher
@@ -39,6 +41,7 @@ import com.frost.gui.ClickGuiScreen
 import com.frost.gui.HudEditScreen
 import com.frost.party.PartyClassRules
 import com.frost.party.PartyClasses
+import com.frost.party.PartyLeader
 import com.frost.gui.TextAlerts
 import com.frost.qol.ChatRegex
 import com.frost.gui.OnboardingFlow
@@ -203,10 +206,11 @@ object Frost : ClientModInitializer {
         ClientReceiveMessageEvents.GAME.register { message, overlay ->
             if (overlay) FunnyMap.onActionBar(message.string)
             if (overlay) RoomPb.onActionBar(message.string)
+            ProfitTracker.onMessage(message, overlay)
             if (!overlay) com.frost.dungeon.RequeueWarp.onGameMessage(message)
             onGameMessage(message)
         }
-        ClientReceiveMessageEvents.CHAT.register { message, _, _, _, _ -> onGameMessage(message) }
+        ClientReceiveMessageEvents.CHAT.register { message, _, _, _, _ -> onGameMessage(message); ProfitTracker.onMessage(message, false) }
         ClientTickEvents.END_CLIENT_TICK.register { client -> onTick(client) }
         ClientPlayConnectionEvents.JOIN.register { _, _, client -> onServerJoin(client) }
         // Always on, no feature toggle - just a small always-there tooltip addition, not a
@@ -226,12 +230,15 @@ object Frost : ClientModInitializer {
         M5Shitters.register()
         Mimic.register()
         PuzzleDone.register()
+        AutoLeap.register()
         AutoRefill.register()
         LagTime.register()
         AutoUpdater.register()
         Instaclear.register()
         MapCycle.register()
         com.frost.dungeon.RequeueWarp.register()
+        PartyFinderWarn.register()
+        ProfitTracker.register()
         NoammBridge.register()
         BloodTimer.register()
         TextAlerts.register()
@@ -281,6 +288,9 @@ object Frost : ClientModInitializer {
 
     // Every command works as /frost or, for short, /ft.
     private val COMMAND_NAMES = listOf("frost", "ft")
+
+    // How many runs /ft profit estimate makes up: the M5 runs Frost's author has done.
+    private const val ESTIMATE_RUNS = 7747
 
     private fun registerCommands() {
         ClientCommandRegistrationCallback.EVENT.register { dispatcher, _ ->
@@ -435,6 +445,54 @@ object Frost : ClientModInitializer {
                                         ClientCommands.literal("comp")
                                             .executes { ctx -> runPbCommand(ctx, useSPlus = false) },
                                     ),
+                            ),
+                    ),
+            )
+            .then(
+                ClientCommands.literal("profit")
+                    .executes {
+                        localMessage("§7Usage: /ft profit session (starts the session afresh), /ft profit reset (forgets every run of the floor showing), /ft profit estimate (adds a rough made-up M5 history, to see how it looks).")
+                        1
+                    }
+                    .then(
+                        ClientCommands.literal("estimate")
+                            .executes {
+                                localMessage("§7Getting prices for the estimate...")
+                                ProfitTracker.addEstimate(ESTIMATE_RUNS) { ok ->
+                                    localMessage(
+                                        if (ok) "§aAdded a rough estimate of $ESTIMATE_RUNS M5 runs, from the wiki's drop chances. It shows under All-time. §7/ft profit estimate remove §atakes it out."
+                                        else "§cCouldn't get prices from the Bazaar, so the estimate wasn't added. Try again in a moment.",
+                                    )
+                                }
+                                1
+                            }
+                            .then(
+                                ClientCommands.literal("remove").executes {
+                                    val count = ProfitTracker.removeEstimate()
+                                    localMessage("§aRemoved $count estimated runs. Your real runs are untouched.")
+                                    1
+                                },
+                            ),
+                    )
+                    .then(
+                        ClientCommands.literal("session").executes {
+                            ProfitTracker.resetSession()
+                            localMessage("§aProfit Tracker session reset.")
+                            1
+                        },
+                    )
+                    .then(
+                        ClientCommands.literal("reset")
+                            .executes {
+                                localMessage("§eThis forgets every run of the floor the Profit Tracker is showing, for good. Type §f/ft profit reset confirm §eto do it.")
+                                1
+                            }
+                            .then(
+                                ClientCommands.literal("confirm").executes {
+                                    val (count, floor) = ProfitTracker.resetFloor()
+                                    localMessage("§aForgot $count $floor ${if (count == 1) "run" else "runs"}.")
+                                    1
+                                },
                             ),
                     ),
             )
@@ -639,9 +697,11 @@ object Frost : ClientModInitializer {
         if (ChatParser.isRunSummaryMessage(text) && FunnyMap.inCatacombs) Croesus.onRunComplete()
         if (ChatParser.isBloodDoorOpenedMessage(text) && FunnyMap.inCatacombs) FunnyMap.onBloodDoorOpened()
         Mimic.onChat(text)
+        PartyLeader.onChat(text)
         PartyClasses.onChat(text)
         MapInfo.onChat(text)
         PuzzleDone.onChat(text)
+        AutoLeap.onChat(text)
         AutoRefill.onChat(text)
         ChatPing.onChat(text)
         LagTime.onChat(text)
@@ -879,6 +939,7 @@ object Frost : ClientModInitializer {
 
         FunnyMap.inCatacombs = lines.any { ScoreboardParser.parseFloor(it) != null }
         MapInfo.onScoreboard(lines)
+        ProfitTracker.onScoreboard(lines)
         if (FunnyMap.inCatacombs && lines.any(ScoreboardParser::isRunTimerLine)) BloodRushAlert.onRunStarted()
 
         // Dump the raw sidebar every ~5s while active - useful if the real format still
@@ -918,6 +979,7 @@ object Frost : ClientModInitializer {
         FunnyMap.onTabList(lines)
         MapInfo.onTabList(lines)
         Croesus.onTabList(lines)
+        ProfitTracker.onTabList(lines)
         M5AutoUlt.onTabList(lines)
 
         // Same idea as the scoreboard dump: the puzzle-line regex has never been confirmed

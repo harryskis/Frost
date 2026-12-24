@@ -128,6 +128,19 @@ object AutoCroesus {
     /** The main Croesus menu, where the panel's Start shows. */
     fun isCroesusMenu(title: String): Boolean = CROESUS_TITLE.matches(title)
 
+    /** Whether [title] is one run's menu at Croesus, like "Master Catacombs - Floor V". */
+    fun isRunMenu(title: String): Boolean = RUN_TITLE.matches(title)
+
+    /** The chest a chest's own menu is for, like "Bedrock" from "Bedrock Chest", or null. */
+    fun chestMenuName(title: String): String? = CHEST_TITLE.matchEntire(title)?.groupValues?.get(1)
+
+    /** In a chest's menu, its Open Reward Chest button, and its Kismet Feather. */
+    const val OPEN_CHEST_SLOT = OPEN_SLOT
+    const val KISMET_SLOT = REROLL_SLOT
+
+    /** Whether the Kismet button's tooltip says it can be used: there's a Feather, and no reroll yet. */
+    fun canReroll(buttonName: String, lore: String): Boolean = REROLL_BUTTON in buttonName && NO_FEATHERS !in lore && ALREADY_REROLLED !in lore
+
     /** Any of the menus Croesus opens: the main one, a run's, or a chest's. */
     fun isCroesusFamily(title: String): Boolean = CROESUS_TITLE.matches(title) || RUN_TITLE.matches(title) || CHEST_TITLE.matches(title)
 
@@ -418,7 +431,7 @@ object AutoCroesus {
         click(menu, CHEST_BACK_SLOT)
     }
 
-    private fun readChests(menu: AbstractContainerMenu): List<CroesusLoot.Chest> = (0 until CHEST_SLOTS).mapNotNull { slot ->
+    internal fun readChests(menu: AbstractContainerMenu): List<CroesusLoot.Chest> = (0 until CHEST_SLOTS).mapNotNull { slot ->
         val stack = menu.getSlot(slot).item
         val name = TextUtils.stripFormatting(stack.hoverName.string)
         if (name !in CroesusLoot.CHEST_NAMES) return@mapNotNull null
@@ -473,7 +486,7 @@ object AutoCroesus {
         .toMap()
 
     /** A line with its colors as § codes, which is how a pet's rarity shows. */
-    private fun formatted(line: Component): String {
+    internal fun formatted(line: Component): String {
         val out = StringBuilder()
         line.visit(FormattedText.StyledContentConsumer<Unit> { style, text ->
             style.color?.let { COLOR_CODES[it] }?.let { out.append('§').append(it) }
@@ -503,7 +516,7 @@ object AutoCroesus {
         }
     }
 
-    private object SkyblockPriceSource : CroesusLoot.Prices {
+    internal object SkyblockPriceSource : CroesusLoot.Prices {
         override fun value(id: String): Double? = SkyblockPrices.value(id)
         override fun idForName(name: String): String? = SkyblockPrices.idForName(name)
     }

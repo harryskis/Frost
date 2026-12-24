@@ -20,6 +20,8 @@ object KeyPickup {
     /** Fed every chat line by Frost's own listener. */
     fun onChat(text: String) {
         val key = ChatParser.parseKeyPickup(text) ?: return
+        // Blood Rush Helper goes by this whether Key Pickup is on or not.
+        if (key == DungeonKey.BLOOD) FunnyMap.onBloodKeyPickedUp()
         if (!ModConfig.isKeyPickupEnabled()) return
         if (!KeyPickupTiming.showsForClass(ModConfig.isKeyPickupBrClassOnly(), FunnyMap.ownClass())) return
         val now = System.currentTimeMillis()

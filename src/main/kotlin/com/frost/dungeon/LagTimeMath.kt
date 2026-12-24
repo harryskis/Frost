@@ -2,11 +2,11 @@ package com.frost.dungeon
 
 /**
  * The maths behind [LagTime]: how much of a run's real time the server spent behind on its
- * ticks. A server that keeps up runs 20 ticks a second, so the world age in its time packets
- * advances by 20 for every real second; every second it falls short of that is time lost to lag.
+ * ticks. A server that keeps up runs 20 ticks a second, so its tick count advances by 20 for every real second; every second it falls short of that is time lost to lag.
  */
 object LagTimeMath {
-    /** One time packet: [gameTicks] is the world age it carried, [wallNanos] when it arrived. */
+    /** One sample: [gameTicks] is the server ticks counted by then (see [com.frost.util.ServerTicks]),
+     * [wallNanos] when it was taken. */
     data class Sample(val wallNanos: Long, val gameTicks: Long)
 
     /** What a run measured: [wallSeconds] of real time, in which the server ticked
@@ -32,21 +32,21 @@ object LagTimeMath {
     /** Hypixel's [runSeconds] less the time [result] lost to lag - none if it couldn't be measured. */
     fun realSeconds(runSeconds: Double, result: Result?): Double = (runSeconds - (result?.lostSeconds ?: 0.0)).coerceAtLeast(0.0)
 
-    // Packets arrive about once a second, so this is only a few seconds at each end.
+    // Samples are taken about once a second, so this is only a few seconds at each end.
     private const val EDGE_WINDOW = 3
 
-    // Less than this between the first and last packet is too short to say anything.
+    // Less than this between the first and last sample is too short to say anything.
     private const val MIN_SPAN_SECONDS = 5.0
 
     // Anything under this is the clock's own noise, not lag worth reporting.
     private const val NOISE_SECONDS = 0.05
 
     /**
-     * Compares real time to server time between the first and last of [samples]. A packet that
-     * arrived late (a ping spike) would read as lag that never happened, so rather than trusting
-     * just the first and last, each end uses the steadiest of its first/last few packets: how far
+     * Compares real time to server time between the first and last of [samples]. Ticks that
+     * arrive late (a ping spike) would read as lag that never happened, so rather than trusting
+     * just the first and last, each end uses the steadiest of its first/last few samples: how far
      * the server's clock had fallen behind the real one by then, whose smallest value is the one
-     * a delayed packet can't have inflated. Returns null when there are too few packets, or too
+     * delayed ticks can't have inflated. Returns null when there are too few samples, or too
      * short a stretch of them, to measure.
      */
     fun measure(samples: List<Sample>): Result? {
@@ -68,7 +68,7 @@ object LagTimeMath {
 
     /** The chat line for a run's [result], with [realSeconds] - Hypixel's time for the run less the lag -
      * like "Time lost to lag: 5.0s (Real Time 1m 13.3s)". [result] null means no
-     * usable time packets. Colored by how much was lost: green under a second, yellow under five,
+     * usable tick count. Colored by how much was lost: green under a second, yellow under five,
      * red above that. */
     fun formatLine(result: Result?, realSeconds: Double): String {
         val real = "§7(Real Time ${formatDuration(realSeconds)})"

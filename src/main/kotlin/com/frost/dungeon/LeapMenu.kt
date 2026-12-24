@@ -22,7 +22,10 @@ import net.minecraft.world.item.Items
  * Who goes where comes from each player's class on the tab list. With Fix Class Bug on, it's their
  * class as [PartyClasses] remembers it instead, so Hypixel's class bug can't shuffle the grid: a
  * player only moves when they pick a new class themselves. Clicks go through as a click on their head in the real menu, so
- * Leap Fix still works. Hooked in by [com.frost.mixin.ScreenMixin] and
+ * Leap Fix still works.
+ *
+ * Blood Rush Helper: playing Mage or Archer until the blood key is picked up, the doorman's box goes in
+ * the middle, where the cursor starts, and lights up once they're at a wither door. Hooked in by [com.frost.mixin.ScreenMixin] and
  * [com.frost.mixin.AbstractContainerScreenMixin].
  */
 object LeapMenu {
@@ -47,11 +50,17 @@ object LeapMenu {
     private val DEAD_TEXT = 0xFFFF5555.toInt()
     private val UNKNOWN_CLASS = 0xFFAAAAAA.toInt()
 
+    // How strongly the doorman's box fills with Blood Rush Helper's color once they're at the door.
+    private const val READY_FILL_ALPHA = 0x70000000
+
     private val NUMBER_KEYS = listOf(InputConstants.KEY_1, InputConstants.KEY_2, InputConstants.KEY_3, InputConstants.KEY_4)
 
     private var lastLeapAt = 0L
 
     private class Corner(val teammate: Teammate)
+
+    /** The menu's four spots, and whether they're in Blood Rush Helper's layout. */
+    private class Layout(val corners: List<Corner?>, val doorman: Boolean)
 
     /** Their skin, from the tab list - the default one until it's loaded. */
     private fun skinOf(name: String): PlayerSkin =
@@ -70,8 +79,9 @@ object LeapMenu {
         else -> UNKNOWN_CLASS
     }
 
-    /** The teammates' heads in the real menu, placed in the grid's four corners. */
-    private fun corners(screen: AbstractContainerScreen<*>): List<Corner?> {
+    /** The teammates' heads in the real menu, placed in the grid's four corners - or, with Blood
+     * Rush Helper, the doorman in the middle and the rest around them. */
+    private fun layout(screen: AbstractContainerScreen<*>): Layout {
         val menu = screen.menu
         val heads = LeapFixRules.TEAMMATE_SLOTS.filter { it < menu.slots.size }.mapNotNull { slot ->
             val stack = menu.getSlot(slot).item
@@ -82,7 +92,10 @@ object LeapMenu {
         val self = Minecraft.getInstance().player?.gameProfile?.name
         val ownClass = self?.let(::classOf) ?: FunnyMap.ownClass()
         val sort = LeapMenuRules.Sort.entries.getOrElse(ModConfig.getLeapMenuSort()) { LeapMenuRules.Sort.CLASS }
-        return LeapMenuRules.arrange(heads.map { it.teammate }, sort, ownClass).map { teammate -> heads.firstOrNull { it.teammate == teammate } }
+        val arranged = LeapMenuRules.arrange(heads.map { it.teammate }, sort, ownClass)
+        val withDoorman = if (isHelperActive(ownClass)) LeapMenuRules.withDoorman(arranged, ModConfig.getBloodRushDoorman()) else null
+        val spots = withDoorman ?: arranged
+        return Layout(spots.map { teammate -> teammate?.let { heads.firstOrNull { head -> head.teammate == it } } }, withDoorman != null)
     }
 
     /** With Fix Class Bug, the class Frost remembers for [name], so Hypixel's class bug can't move
@@ -90,17 +103,43 @@ object LeapMenu {
     private fun classOf(name: String): String? =
         if (ModConfig.isLeapMenuClassFixEnabled()) PartyClasses.classOf(name) ?: FunnyMap.tabClassOf(name) else FunnyMap.tabClassOf(name)
 
+    /** Blood Rush Helper is for the blood rush: playing Mage or Archer, until the blood key is picked
+     * up - or the blood door opens, should the key's chat line have been missed. */
+    private fun isHelperActive(ownClass: String?): Boolean =
+        ModConfig.isBloodRushHelperEnabled() && LeapMenuRules.rushesBlood(ownClass) &&
+            !FunnyMap.isBloodKeyPickedUp() && !FunnyMap.isBloodDoorOpened()
+
+    /** Whether [name] is right next to a wither door that's still shut. */
+    private fun isAtWitherDoor(name: String): Boolean {
+        val player = Minecraft.getInstance().level?.players()?.firstOrNull { it.gameProfile.name == name } ?: return false
+        return FunnyMap.closedWitherDoorColumns().any { (x, z) -> LeapMenuRules.isAtDoor(player.x, player.y, player.z, x, z) }
+    }
+
     private fun scale() = ModConfig.getLeapMenuScale() / 100f
 
-    private fun boxLeft(index: Int) = if (index % 2 == 0) -BOX_WIDTH - HALF_GAP else HALF_GAP
-    private fun boxTop(index: Int) = if (index < 2) -BOX_HEIGHT - HALF_GAP else HALF_GAP
+    // The 2x2 grid around the middle of the screen. Blood Rush Helper's has the doorman's box right
+    // in the middle, where the cursor starts, two boxes above it and one below.
+    private fun boxLeft(index: Int, doorman: Boolean) = when {
+        doorman && index >= LeapMenuRules.DOORMAN_SPOT -> -BOX_WIDTH / 2
+        index % 2 == 0 -> -BOX_WIDTH - HALF_GAP
+        else -> HALF_GAP
+    }
+
+    private fun boxTop(index: Int, doorman: Boolean) = when {
+        !doorman -> if (index < 2) -BOX_HEIGHT - HALF_GAP else HALF_GAP
+        index < LeapMenuRules.DOORMAN_SPOT -> -BOX_HEIGHT / 2 - 2 * HALF_GAP - BOX_HEIGHT
+        index == LeapMenuRules.DOORMAN_SPOT -> -BOX_HEIGHT / 2
+        else -> BOX_HEIGHT / 2 + 2 * HALF_GAP
+    }
 
     /** Which corner the screen position is over, or null. */
-    private fun cornerAt(screen: Screen, x: Double, y: Double): Int? {
+    private fun cornerAt(screen: Screen, x: Double, y: Double, doorman: Boolean): Int? {
         val localX = (x - screen.width / 2.0) / scale()
         val localY = (y - screen.height / 2.0) / scale()
         return (0 until LeapMenuRules.CORNERS).firstOrNull { index ->
-            localX >= boxLeft(index) && localX < boxLeft(index) + BOX_WIDTH && localY >= boxTop(index) && localY < boxTop(index) + BOX_HEIGHT
+            val left = boxLeft(index, doorman)
+            val top = boxTop(index, doorman)
+            localX >= left && localX < left + BOX_WIDTH && localY >= top && localY < top + BOX_HEIGHT
         }
     }
 
@@ -108,18 +147,19 @@ object LeapMenu {
     @JvmStatic
     fun render(screen: Screen, context: GuiGraphicsExtractor, mouseX: Int, mouseY: Int): Boolean {
         if (!isActive(screen)) return false
-        val corners = corners(screen as AbstractContainerScreen<*>)
+        val layout = layout(screen as AbstractContainerScreen<*>)
+        val corners = layout.corners
         val font = Minecraft.getInstance().font
-        val hovered = cornerAt(screen, mouseX.toDouble(), mouseY.toDouble())
+        val hovered = cornerAt(screen, mouseX.toDouble(), mouseY.toDouble(), layout.doorman)
         val keys = ModConfig.isLeapMenuKeysEnabled()
         context.fill(0, 0, screen.width, screen.height, DIM)
         context.pose().pushMatrix()
         context.pose().translate(screen.width / 2f, screen.height / 2f)
         context.pose().scale(scale(), scale())
-        context.centeredText(font, TextUtils.stripFormatting(screen.title.string), 0, -BOX_HEIGHT - HALF_GAP - TITLE_GAP, FrostTheme.ACCENT)
+        context.centeredText(font, TextUtils.stripFormatting(screen.title.string), 0, boxTop(0, layout.doorman) - TITLE_GAP, FrostTheme.ACCENT)
         for ((index, corner) in corners.withIndex()) {
-            val left = boxLeft(index)
-            val top = boxTop(index)
+            val left = boxLeft(index, layout.doorman)
+            val top = boxTop(index, layout.doorman)
             if (corner == null) {
                 context.fill(left, top, left + BOX_WIDTH, top + BOX_HEIGHT, EMPTY_BOX)
                 continue
@@ -128,6 +168,12 @@ object LeapMenu {
             val color = classColor(teammate.dungeonClass)
             context.fill(left, top, left + BOX_WIDTH, top + BOX_HEIGHT, if (index == hovered) BOX_HOVER else BOX)
             context.outline(left, top, BOX_WIDTH, BOX_HEIGHT, color)
+            if (layout.doorman && index == LeapMenuRules.DOORMAN_SPOT && ModConfig.isBloodRushDoorHighlightEnabled() && isAtWitherDoor(teammate.name)) {
+                val ready = ModConfig.getBloodRushDoorColor()
+                context.fill(left, top, left + BOX_WIDTH, top + BOX_HEIGHT, (ready and 0x00FFFFFF) or READY_FILL_ALPHA)
+                context.outline(left, top, BOX_WIDTH, BOX_HEIGHT, ready)
+                context.outline(left + 1, top + 1, BOX_WIDTH - 2, BOX_HEIGHT - 2, ready)
+            }
             PlayerFaceExtractor.extractRenderState(context, skinOf(teammate.name), left + FACE_INSET, top + FACE_INSET, FACE_SIZE)
             context.pose().pushMatrix()
             context.pose().translate((left + TEXT_LEFT).toFloat(), (top + NAME_TOP).toFloat())
@@ -149,7 +195,7 @@ object LeapMenu {
     @JvmStatic
     fun mouseClicked(screen: Screen, x: Double, y: Double, button: Int): Boolean {
         if (!isActive(screen)) return false
-        if (button == InputConstants.MOUSE_BUTTON_LEFT) cornerAt(screen, x, y)?.let { leap(screen, it) }
+        if (button == InputConstants.MOUSE_BUTTON_LEFT) (screen as? AbstractContainerScreen<*>)?.let { cornerAt(screen, x, y, layout(it).doorman) }?.let { leap(screen, it) }
         return true
     }
 
@@ -165,7 +211,7 @@ object LeapMenu {
 
     private fun leap(screen: Screen, index: Int) {
         val container = screen as? AbstractContainerScreen<*> ?: return
-        val teammate = corners(container).getOrNull(index)?.teammate ?: return
+        val teammate = layout(container).corners.getOrNull(index)?.teammate ?: return
         val now = System.currentTimeMillis()
         if (now - lastLeapAt < LEAP_COOLDOWN_MILLIS) return
         lastLeapAt = now

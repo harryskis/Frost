@@ -85,6 +85,8 @@ object FunnyMap {
     private var secretsPercent = 0.0
     private var bloodRush: BloodRushPath? = null
     private var bloodDoorOpened = false
+    // Someone picked the blood key up this run - Blood Rush Helper is done then.
+    private var bloodKeyPickedUp = false
     private var princeKilled = false
     private val loadedGaps = mutableSetOf<MapGap>()
     private val joinedGaps = mutableSetOf<MapGap>()
@@ -311,6 +313,7 @@ object FunnyMap {
             secretsPercent = 0.0
             bloodRush = null
             bloodDoorOpened = false
+            bloodKeyPickedUp = false
             princeKilled = false
             fairyExitDoors = emptyList()
             fairyApproach = emptySet()
@@ -399,6 +402,22 @@ object FunnyMap {
         if (isBloodRushAlertActive() && !bloodDoorOpened) {
             BloodRushAlert.update(layoutRooms, doors, unknownGaps)
         }
+    }
+
+    /** Whether the blood door has opened this run. */
+    fun isBloodDoorOpened(): Boolean = bloodDoorOpened
+
+    /** Whether anyone has picked the blood key up this run. */
+    fun isBloodKeyPickedUp(): Boolean = bloodKeyPickedUp
+
+    fun onBloodKeyPickedUp() {
+        bloodKeyPickedUp = true
+    }
+
+    /** The middle columns, world (x, z), of the wither doors known about that are still shut. */
+    fun closedWitherDoorColumns(): List<Pair<Int, Int>> {
+        val level = Minecraft.getInstance().level ?: return emptyList()
+        return doors.filter { (gap, kind) -> kind == DoorKind.WITHER && isWitherDoorClosed(level, gap) }.keys.map(FunnyMapLayout::gapColumn)
     }
 
     /** A door keeps its kind once read, so whether it's since been opened needs a fresh look. */

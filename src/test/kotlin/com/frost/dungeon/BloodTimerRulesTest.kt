@@ -6,35 +6,12 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class BloodTimerRulesTest {
-    private val second = 1_000_000_000L
-
     @Test
-    fun `server time goes by the world age, carried on between time packets`() {
-        // Blood opens half a second after a packet saying 1000: the world age is 1010 then.
-        val packet = BloodTimerRules.WorldAge(1000, 0)
-        val openTicks = BloodTimerRules.ticksAt(packet, second / 2)
-        assertEquals(1010.0, openTicks, 0.0001)
-        // A packet saying 1200 came at 10s, and it's now 10.25s: 195 ticks since opening.
-        val later = BloodTimerRules.WorldAge(1200, 10 * second)
-        assertEquals(9.75, BloodTimerRules.serverSeconds(openTicks, later, 10 * second + second / 4, 9.75, 0.0), 0.0001)
-    }
-
-    @Test
-    fun `lag slows server time down, but nothing makes it run ahead of real time`() {
-        val openTicks = 0.0
-        // 15 real seconds in, the server has only ticked 10 seconds' worth.
-        assertEquals(10.0, BloodTimerRules.serverSeconds(openTicks, BloodTimerRules.WorldAge(200, 15 * second), 15 * second, 15.0, 0.0), 0.0001)
-        // A server stopped to lag sends nothing, and the guess between packets stops after 1.5s.
-        assertEquals(11.5, BloodTimerRules.serverSeconds(openTicks, BloodTimerRules.WorldAge(200, 15 * second), 25 * second, 25.0, 0.0), 0.0001)
-        // Catching up on ticks lost before blood opened can't put it ahead of real time.
-        assertEquals(5.0, BloodTimerRules.serverSeconds(openTicks, BloodTimerRules.WorldAge(140, 5 * second), 5 * second, 5.0, 0.0), 0.0001)
-    }
-
-    @Test
-    fun `server time never goes back, and real time stands in without time packets`() {
-        // A packet behind the guess so far holds the timer where it was.
-        assertEquals(4.2, BloodTimerRules.serverSeconds(0.0, BloodTimerRules.WorldAge(80, 4 * second), 4 * second, 4.3, 4.2), 0.0001)
-        assertEquals(3.0, BloodTimerRules.serverSeconds(null, null, 3 * second, 3.0, 0.0), 0.0001)
+    fun `server time is the ticks counted since blood opened, 20 a second`() {
+        assertEquals(0.0, BloodTimerRules.serverSeconds(5000, 5000), 0.0001)
+        assertEquals(9.75, BloodTimerRules.serverSeconds(5000, 5195), 0.0001)
+        // A count that started over can't make it negative.
+        assertEquals(0.0, BloodTimerRules.serverSeconds(5000, 10), 0.0001)
     }
 
     @Test

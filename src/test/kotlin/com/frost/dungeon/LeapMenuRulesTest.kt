@@ -4,6 +4,9 @@ import com.frost.dungeon.LeapMenuRules.Sort
 import com.frost.dungeon.LeapMenuRules.Teammate
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class LeapMenuRulesTest {
     private val tank = Teammate("Zed", "Tank", 11)
@@ -11,6 +14,36 @@ class LeapMenuRulesTest {
     private val healer = Teammate("Alex", "Healer", 13)
     private val berserk = Teammate("Bob", "Berserk", 14)
     private val party = listOf(tank, archer, healer, berserk)
+
+    @Test
+    fun `Blood Rush Helper puts the doorman in the middle and keeps everyone else in order`() {
+        val arranged = LeapMenuRules.arrange(party, Sort.CLASS, "Mage")
+        assertEquals(listOf(archer, berserk, healer, tank), LeapMenuRules.withDoorman(arranged, "Healer"))
+        assertEquals(listOf(berserk, healer, archer, tank), LeapMenuRules.withDoorman(arranged, "Archer"))
+        // With only three teammates, the spot below is empty.
+        val three = LeapMenuRules.arrange(listOf(archer, healer, tank), Sort.CLASS, "Mage")
+        assertEquals(listOf(archer, tank, healer, null), LeapMenuRules.withDoorman(three, "Healer"))
+        // Nobody plays the doorman's class: the usual grid.
+        assertNull(LeapMenuRules.withDoorman(three, "Berserk"))
+    }
+
+    @Test
+    fun `Blood Rush Helper is for Mage and Archer`() {
+        assertTrue(LeapMenuRules.rushesBlood("Mage"))
+        assertTrue(LeapMenuRules.rushesBlood("Archer"))
+        assertFalse(LeapMenuRules.rushesBlood("Healer"))
+        assertFalse(LeapMenuRules.rushesBlood(null))
+    }
+
+    @Test
+    fun `the doorman is at a door when right next to it`() {
+        // A door whose middle column is (10, 20): its middle is at (10.5, 20.5).
+        assertTrue(LeapMenuRules.isAtDoor(12.3, 69.0, 20.5, 10, 20))
+        assertTrue(LeapMenuRules.isAtDoor(10.5, 69.0, 17.6, 10, 20))
+        assertFalse(LeapMenuRules.isAtDoor(14.0, 69.0, 20.5, 10, 20))
+        // Right over it, but up on a ledge far above.
+        assertFalse(LeapMenuRules.isAtDoor(12.0, 80.0, 20.5, 10, 20))
+    }
 
     @Test
     fun `A-Z Class goes by class, then name`() {

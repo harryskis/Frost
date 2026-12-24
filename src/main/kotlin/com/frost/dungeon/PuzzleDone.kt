@@ -27,13 +27,17 @@ import net.minecraft.world.level.chunk.status.ChunkStatus
  *
  * Only the solver sends it: whoever's in the room for Blaze and Creeper Beams, and the player
  * Hypixel names for Tic Tac Toe. Each puzzle is only announced once a run, and not at all if
- * someone in the party has already said it's done, or it was failed.
+ * someone in the party has already said it's done. A failed puzzle waits until an Architect's First Draft
+ * resets it - for Blaze, its blazes vanishing or coming back.
  */
 object PuzzleDone {
     private var level: ClientLevel? = null
 
-    // Which have been announced - by this player or anyone else - or failed, this run.
+    // Which have been announced - by this player or anyone else - this run.
     private val finished = HashSet<Puzzle>()
+
+    // Puzzles failed this run and not yet reset with an Architect's First Draft: no done message for them.
+    private val failed = HashSet<Puzzle>()
 
     // What was in the puzzle room as last seen, or null when you weren't in it.
     private var blazesLeft: Int? = null
@@ -52,8 +56,9 @@ object PuzzleDone {
     fun onChat(text: String) {
         if (!FunnyMap.inCatacombs) return
         PuzzleDoneRules.announcedInParty(text)?.let { finished += it }
-        PuzzleDoneRules.failedInChat(text)?.let { finished += it }
+        PuzzleDoneRules.failedInChat(text)?.let { failed += it }
         val (puzzle, solver) = PuzzleDoneRules.solvedInChat(text) ?: return
+        failed -= puzzle
         val self = Minecraft.getInstance().player?.gameProfile?.name ?: return
         if (solver.equals(self, ignoreCase = true)) announce(puzzle) else finished += puzzle
     }
@@ -63,6 +68,7 @@ object PuzzleDone {
             // A new level is a new run.
             level = client.level
             finished.clear()
+            failed.clear()
             blazesLeft = null
             chestsInRoom = null
             creeperIgniting = null
@@ -80,7 +86,13 @@ object PuzzleDone {
                 entity is Blaze && !entity.isDeadOrDying &&
                     FunnyMapLayout.worldToTile(entity.x) == tile.x && FunnyMapLayout.worldToTile(entity.z) == tile.z
             }
-            if (PuzzleDoneRules.lastBlazeKilled(blazesLeft, now)) announce(Puzzle.BLAZE)
+            if (Puzzle.BLAZE !in failed) {
+                if (PuzzleDoneRules.lastBlazeKilled(blazesLeft, now)) announce(Puzzle.BLAZE)
+            } else if (PuzzleDoneRules.blazesReset(blazesLeft, now)) {
+                // Failing clears the blazes away and a First Draft brings them back: from here, the last
+                // of them dying is the puzzle done.
+                failed -= Puzzle.BLAZE
+            }
             now
         } else {
             null
@@ -174,7 +186,7 @@ object PuzzleDone {
     private const val TILE_HALF = 16
 
     private fun announce(puzzle: Puzzle) {
-        if (!finished.add(puzzle) || !ModConfig.isPuzzleDoneEnabled() || !isToggled(puzzle)) return
+        if (puzzle in failed || !finished.add(puzzle) || !ModConfig.isPuzzleDoneEnabled() || !isToggled(puzzle)) return
         Minecraft.getInstance().player?.connection?.sendCommand("pc ${puzzle.message}")
     }
 

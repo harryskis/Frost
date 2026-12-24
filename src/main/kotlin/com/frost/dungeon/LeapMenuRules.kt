@@ -56,4 +56,37 @@ object LeapMenuRules {
     }
 
     private fun pad(teammates: List<Teammate>): List<Teammate?> = (teammates + List(CORNERS) { null }).take(CORNERS)
+
+    /** Where the doorman goes in Blood Rush Helper's layout: the middle, under the cursor. */
+    const val DOORMAN_SPOT = 2
+
+    private val BLOOD_RUSHERS = setOf("Mage", "Archer")
+
+    /** Whether Blood Rush Helper is for someone playing [ownClass]: Mage and Archer leap to the doorman. */
+    fun rushesBlood(ownClass: String?): Boolean = ownClass in BLOOD_RUSHERS
+
+    /**
+     * Blood Rush Helper's layout of [arranged], the usual four corners: whoever plays [doorman]
+     * goes in the middle ([DOORMAN_SPOT]), and everyone else keeps their order around them - top
+     * left, top right, then below. Null when nobody in the menu plays [doorman].
+     */
+    fun withDoorman(arranged: List<Teammate?>, doorman: String): List<Teammate?>? {
+        val man = arranged.firstOrNull { it?.dungeonClass == doorman } ?: return null
+        val others = arranged.filterNotNull().filter { it != man }
+        return listOf(others.getOrNull(0), others.getOrNull(1), man, others.getOrNull(2))
+    }
+
+    // How far from a wither door's middle the doorman can stand and be at it: pressed up against
+    // its face is under 2 blocks, and a step back is still at it.
+    private const val AT_DOOR_DISTANCE = 3.0
+    private val AT_DOOR_HEIGHT = 67.0..74.0
+
+    /** Whether a player at ([x], [y], [z]) is right next to the door whose middle column is
+     * ([doorX], [doorZ]). */
+    fun isAtDoor(x: Double, y: Double, z: Double, doorX: Int, doorZ: Int): Boolean {
+        if (y !in AT_DOOR_HEIGHT) return false
+        val dx = x - (doorX + 0.5)
+        val dz = z - (doorZ + 0.5)
+        return dx * dx + dz * dz <= AT_DOOR_DISTANCE * AT_DOOR_DISTANCE
+    }
 }
