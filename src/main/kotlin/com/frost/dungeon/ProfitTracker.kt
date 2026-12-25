@@ -1,6 +1,7 @@
 package com.frost.dungeon
 
 import com.frost.Frost
+import com.frost.api.HypixelApiClient
 import com.frost.api.SkyblockPrices
 import com.frost.config.ModConfig
 import com.frost.dungeon.ProfitTrackerRules.OpenedChest
@@ -10,6 +11,8 @@ import com.frost.dungeon.ProfitTrackerRules.formatCoins
 import com.frost.gui.HudEditScreen
 import com.frost.parsing.ChatParser
 import com.frost.parsing.ScoreboardParser
+import com.frost.party.PartyFinderWarnRules
+import com.frost.ui.UiTheme
 import com.frost.util.Sounds
 import com.frost.util.TextUtils
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
@@ -47,8 +50,6 @@ import kotlin.math.ceil
 object ProfitTracker {
     private val HUD_ID = Identifier.fromNamespaceAndPath(Frost.MOD_ID, "profit_tracker")
 
-    private const val PADDING = 3
-    private const val LINE_HEIGHT = 10
     private const val SUMMARY_MILLIS = 30_000L
     private const val PRICE_RETRY_MILLIS = 60_000L
     private const val OPEN_WINDOW_MILLIS = 10_000L
@@ -59,9 +60,6 @@ object ProfitTracker {
     private const val BEDROCK = "Bedrock"
     private const val CLICK_SOUND = "minecraft:ui.button.click"
     private const val DRAG_THRESHOLD = 3.0
-    private const val HOVER_FILL = 0x30FFFFFF
-    private const val DRAGGED_FILL = 0x40FFFFFF
-    private val DROP_LINE = 0xFF55FFFF.toInt()
 
     private val REWARDS = Regex("^(WOOD|GOLD|DIAMOND|EMERALD|OBSIDIAN|BEDROCK) CHEST REWARDS$")
     private val ESSENCE = Regex("\\+([\\d,]+) (\\w+) Essence")
@@ -69,7 +67,8 @@ object ProfitTracker {
     private val ALWAYS_SHOWN = setOf("Enchanted Book (Legion I)")
     // The Croesus menu's run slots, newest run first.
     private val NEWEST_FIRST = CroesusLoot.RUN_ORDER.reversed()
-    private val FLOOR_ORDER = listOf("E") + (1..7).map { "F$it" } + (1..7).map { "M$it" }
+    // The floors < and > step through, F1 to M7, whether you've played them or not.
+    private val FLOOR_ORDER = (1..7).map { "F$it" } + (1..7).map { "M$it" }
 
     private var sessionStart = System.currentTimeMillis()
 
@@ -130,7 +129,10 @@ object ProfitTracker {
         hubOnBoard = lines.any { it.contains("Dungeon Hub") }
         if (!FunnyMap.inCatacombs) return
         lines.firstNotNullOfOrNull(ScoreboardParser::parseFloor)?.let { floor = ScoreCalculator.floorKey(it) }
-        if (enteredAt == 0L) enteredAt = System.currentTimeMillis()
+        if (enteredAt == 0L) {
+            enteredAt = System.currentTimeMillis()
+            SessionInfo.onRunEntered()
+        }
     }
 
     /** Fed the tab list's lines by Frost's own polling. */
@@ -155,12 +157,15 @@ object ProfitTracker {
 
     private fun onLine(text: String, rest: List<String>, restFormatted: List<String>) {
         if (ChatParser.isDungeonStartMessage(text)) startedAt = System.currentTimeMillis()
-        if (ChatParser.isRunSummaryMessage(text) && FunnyMap.inCatacombs) recordRun()
+        if (ChatParser.isRunSummaryMessage(text) && FunnyMap.inCatacombs) {
+            SessionInfo.onRunEnded(System.currentTimeMillis())
+            recordRun()
+        }
         REWARDS.matchEntire(text)?.let { onRewards(it.groupValues[1].lowercase().replaceFirstChar(Char::uppercase), rest, restFormatted) }
     }
 
     private fun recordRun() {
-        if (recorded || !ModConfig.isProfitTrackerEnabled()) return
+        if (recorded || !(ModConfig.isProfitTrackerEnabled() || ModConfig.isSessionInfoEnabled())) return
         val floor = floor ?: return
         recorded = true
         val now = System.currentTimeMillis()
@@ -221,6 +226,22 @@ object ProfitTracker {
         }
     }
 
+    /**
+     * Runs Croesus, as far as [page], says have had a chest opened that Frost didn't see - before it
+     * could, or with it off - so they aren't left counted as unopened. On its last page ([complete]),
+     * any run it doesn't list as still to open as well. Only once every page up to this one has been
+     * seen, so the runs are paired in order.
+     */
+    private fun markOpenedElsewhere(page: Int, complete: Boolean) {
+        val pages = (1..page).map { pageRuns[it] ?: return }
+        val real = ProfitStore.runs.filterNot { it.id.startsWith(ProfitEstimate.ID_PREFIX) }
+        val found = ProfitTrackerRules.openedElsewhere(real, pages.flatten(), System.currentTimeMillis(), complete)
+        if (found.isEmpty()) return
+        found.forEach { it.openedElsewhere = true }
+        ProfitStore.save()
+        changed()
+    }
+
     /** Notes what one page of the Croesus menu lists, newest first, once its runs have come in. */
     private fun rememberPage(page: Int, menu: net.minecraft.world.inventory.AbstractContainerMenu) {
         val listed = NEWEST_FIRST.map { readRun(menu, it) }
@@ -264,6 +285,8 @@ object ProfitTracker {
     private fun addChest(run: TrackedRun, chest: OpenedChest) {
         run.chests += chest
         chests.remove(chest.name)
+        // Croesus lists this run differently now, so the pages as last seen are out of date.
+        pageRuns.clear()
         ProfitStore.save()
         changed()
     }
@@ -291,7 +314,11 @@ object ProfitTracker {
         // Keeps the clicked run's chests as its menu shows them, so they're known when one's opened.
         val screen = client.gui.screen() as? AbstractContainerScreen<*> ?: return
         val title = TextUtils.stripFormatting(screen.title.string)
-        if (ModConfig.isProfitTrackerEnabled() && AutoCroesus.isCroesusMenu(title)) rememberPage(CroesusLoot.croesusPage(title)?.first ?: 1, screen.menu)
+        if (ModConfig.isProfitTrackerEnabled() && AutoCroesus.isCroesusMenu(title)) {
+            val (page, pages) = CroesusLoot.croesusPage(title) ?: (1 to 1)
+            rememberPage(page, screen.menu)
+            markOpenedElsewhere(page, complete = page == pages)
+        }
         if (selected == null || !AutoCroesus.isRunMenu(TextUtils.stripFormatting(screen.title.string))) return
         val read = AutoCroesus.readChests(screen.menu).filterNot { it.opened }
         if (read.isEmpty()) return
@@ -301,6 +328,18 @@ object ProfitTracker {
 
     // ---- The tracker ----
 
+
+    /** When this session started - see [resetSession]. */
+    val sessionStartedAt: Long get() = sessionStart
+
+    /** Whether you're in the Dungeon Hub. */
+    val inDungeonHub: Boolean get() = hubOnTab || hubOnBoard
+
+    /** What [runs] made, at live prices, leaving out hidden drops - the tracker's own sums. */
+    fun profitOf(runs: List<TrackedRun>): Summary = ProfitTrackerRules.summarize(
+        runs, ProfitStore.runs, AutoCroesus.SkyblockPriceSource,
+        SkyblockPrices.value(KEY_ID), SkyblockPrices.value(KISMET_ID), ModConfig.getProfitHidden(),
+    )
     private fun showing(): Boolean = ModConfig.isProfitTrackerEnabled() && (hubOnTab || hubOnBoard) && Minecraft.getInstance().player != null
 
     private fun changed() {
@@ -310,9 +349,6 @@ object ProfitTracker {
     /** The floor showing: the one picked, or the last one played. */
     private fun shownFloor(): String =
         ModConfig.getProfitFloor().ifBlank { ProfitStore.runs.maxByOrNull { it.endedAt }?.floor ?: DEFAULT_FLOOR }
-
-    /** The floors there are runs of, in order, and the one showing. */
-    private fun floors(): List<String> = (ProfitStore.runs.map { it.floor } + shownFloor()).distinct().sortedBy { FLOOR_ORDER.indexOf(it) }
 
     private fun currentSummary(): Summary {
         val now = System.currentTimeMillis()
@@ -339,77 +375,67 @@ object ProfitTracker {
      * before a restart and opened after it count. */
     private fun inSession(run: TrackedRun): Boolean = run.endedAt >= sessionStart || run.chests.any { it.openedAt >= sessionStart }
 
-    /** A piece of a line, and what clicking it does. */
-    // [drop] is the drop a line lists, so it can be dragged to reorder or clicked to hide.
-    private class Part(val text: String, val drop: String? = null, val onClick: (() -> Unit)? = null)
+    private const val CONFIRM_MILLIS = 3_000L
+    private var confirmResetUntil = 0L
 
-    private fun lines(interactive: Boolean): List<List<Part>> {
+    private fun confirmingReset() = System.currentTimeMillis() < confirmResetUntil
+
+    /** What the card shows now, with your inventory open ([interactive]) or not. */
+    private fun view(interactive: Boolean): ProfitTrackerPanel.View {
         val s = currentSummary()
         val total = ModConfig.isProfitTotal()
         val hidden = ModConfig.getProfitHidden()
-        val out = mutableListOf<List<Part>>()
         val collapsed = ModConfig.isProfitCollapsed()
-        // The arrow folds the list up, or opens it again - with your inventory open, like the buttons.
-        out += listOf(
-            Part(if (collapsed) "§7▶ " else "§7▼ ") { ModConfig.setProfitCollapsed(!collapsed) },
-            Part("§b§l${shownFloor()} Profit Tracker §7(${if (total) "All-time" else "Session"})"),
-        )
+        val floor = shownFloor()
         if (collapsed) {
-            if (s.looted > 0) out += listOf(Part("§eProfit: ${coins(s.profit)} coins"))
-            return out
-        }
-        if (interactive) {
-            val buttons = mutableListOf(
-                Part(if (total) "§7[Session]" else "§a[Session]") { ModConfig.setProfitTotal(false) },
-                Part(" "),
-                Part(if (total) "§a[All-time]" else "§7[All-time]") { ModConfig.setProfitTotal(true) },
-                Part("  "),
-                Part("§e<") { stepFloor(-1) },
-                Part(" §f${shownFloor()} "),
-                Part("§e>") { stepFloor(1) },
+            return ProfitTrackerPanel.View(
+                floor, total, collapsed = true, interactive, confirmingReset(), empty = false,
+                profit = s.profit.takeIf { s.looted > 0 },
             )
-            if (!total) buttons += listOf(Part("  "), Part("§c[Reset]") { resetSession() })
-            out += buttons
         }
-        if (s.looted == 0 && s.unopened == 0) {
-            out += listOf(Part(" §7No runs yet. Finish a run, then"))
-            out += listOf(Part(" §7open its chests at Croesus."))
-            return out
-        }
-        out += listOf(Part(" §7Runs: §e${s.looted}" + if (s.unopened > 0) " §8(${s.unopened} unopened)" else ""))
+        if (s.looted == 0 && s.unopened == 0) return ProfitTrackerPanel.View(floor, total, collapsed = false, interactive, confirmingReset(), empty = true)
         val ordered = ProfitTrackerRules.ordered(s.items, ModConfig.getProfitOrder())
+        // With your inventory open, drops left out are listed too (dimmed), so they can be put back.
         val items = if (interactive) ordered else ordered.filter { it.name !in hidden }
         // The most valuable, and the drops always worth seeing however they rank.
         val limit = ModConfig.getProfitItemsShown()
         val shown = items.filterIndexed { i, item -> i < limit || item.name in ALWAYS_SHOWN }
-        for (item in shown) {
-            val isHidden = item.name in hidden
-            val color = if (isHidden) "§8§m" else ProfitTrackerRules.dropColor(item.name, item.formatted, SkyblockPrices.idForName(item.name)?.let(SkyblockPrices::tierOf))
-            val value = item.value?.let { (if (isHidden) "§8" else "§6") + formatCoins(it) } ?: "§c?"
-            val amount = if (item.amount > 1 || item.name.endsWith("Essence")) "§7${"%,d".format(item.amount)}x " else ""
-            val text = " $amount$color${item.name}§r§7: $value"
-            out += listOf(Part(text, drop = item.name.takeIf { interactive }))
+        val drops = shown.map { item ->
+            val codes = ProfitTrackerRules.dropColor(item.name, item.formatted, SkyblockPrices.idForName(item.name)?.let(SkyblockPrices::tierOf))
+            ProfitTrackerPanel.Drop(
+                name = item.name,
+                amount = if (item.amount > 1 || item.name.endsWith("Essence")) "%,dx".format(item.amount) else null,
+                color = UiTheme.legacyColor(codes),
+                bold = UiTheme.legacyBold(codes),
+                value = item.value,
+                hidden = item.name in hidden,
+            )
         }
         val more = items.filter { it !in shown }
-        if (more.isNotEmpty()) out += listOf(Part(" §8+${more.size} more: §6${formatCoins(more.filter { it.name !in hidden }.sumOf { it.value ?: 0 })}"))
-        if (s.chestCost > 0) out += listOf(Part(" §7Chest Costs: §c-${formatCoins(s.chestCost)}"))
-        if (s.keys > 0) out += listOf(Part(" §7Dungeon Chest Keys §8(${s.keys})§7: §c-${formatCoins(s.keyCost)}"))
-        if (s.kismets > 0) out += listOf(Part(" §7Kismet Feathers §8(${s.kismets})§7: §c-${formatCoins(s.kismetCost)}"))
-        out += listOf(Part("§eProfit: ${coins(s.profit)} coins"))
-        s.perHour(s.runMillis)?.let { out += listOf(Part("§eProfit/Hour (runs): ${coins(it)}")) }
-        s.perHour(s.realMillis)?.let { out += listOf(Part("§eProfit/Hour (real): ${coins(it)}")) }
-        val perRun = s.perRun
-        val avg = s.averageRunMillis
-        if (perRun != null && avg != null) out += listOf(Part(" §7Per Run: ${coins(perRun)} §8· §7Avg Time: §b${ProfitTrackerRules.formatDuration(avg)}"))
-        return out
+        return ProfitTrackerPanel.View(
+            floor, total, collapsed = false, interactive, confirmingReset(), empty = false,
+            runs = s.looted,
+            unopened = s.unopened,
+            drops = drops,
+            more = more.size,
+            moreValue = more.filter { it.name !in hidden }.sumOf { it.value ?: 0 },
+            chestCost = s.chestCost,
+            keys = s.keys,
+            keyCost = s.keyCost,
+            kismets = s.kismets,
+            kismetCost = s.kismetCost,
+            profit = s.profit,
+            perHourRuns = s.perHour(s.runMillis),
+            perHourReal = s.perHour(s.realMillis),
+            perRun = s.perRun,
+            average = s.averageRunMillis?.let(ProfitTrackerRules::formatDuration),
+        )
     }
 
-    private fun coins(value: Long) = (if (value < 0) "§c" else "§6") + formatCoins(value)
-
     private fun stepFloor(by: Int) {
-        val floors = floors()
-        val at = floors.indexOf(shownFloor()).coerceAtLeast(0)
-        ModConfig.setProfitFloor(floors[(at + by).mod(floors.size)])
+        // One floor up or down, past M7 back round to F1.
+        val at = FLOOR_ORDER.indexOf(shownFloor()).coerceAtLeast(0)
+        ModConfig.setProfitFloor(FLOOR_ORDER[(at + by).mod(FLOOR_ORDER.size)])
         changed()
     }
 
@@ -422,27 +448,53 @@ object ProfitTracker {
     fun resetSession() {
         sessionStart = System.currentTimeMillis()
         changed()
+        SessionInfo.reset()
     }
 
-    /** Adds a made-up history of [count] M5 runs, for seeing how the tracker looks: see [ProfitEstimate]. */
-    // Prices first, since its chests are chosen by what they're worth. Calls [done] with whether it worked.
-    fun addEstimate(count: Int, done: (Boolean) -> Unit) {
-        SkyblockPrices.refresh().thenAccept { ok ->
-            Minecraft.getInstance().execute {
-                if (!ok) return@execute done(false)
-                ProfitStore.removeIds(ProfitEstimate.ID_PREFIX)
-                val player = Minecraft.getInstance().player?.gameProfile?.name
-                ProfitStore.addAll(ProfitEstimate.runs(count, System.currentTimeMillis(), player, AutoCroesus.SkyblockPriceSource, SkyblockPrices.value(KEY_ID)))
-                changed()
-                done(true)
+    /** The floors /ft tracker sync can make up a history for. */
+    val SYNC_FLOORS = setOf("M5")
+
+    /**
+     * /ft tracker sync: brings [floor]'s All-time up to how many times you've finished it, by your
+     * profile's completions on the Hypixel API, making up the runs Frost didn't record (see
+     * [ProfitEstimate]) with the RNG meter as [rng] says. Any made-up runs from before are replaced.
+     * Calls [done] on the main thread with what to tell you.
+     */
+    fun sync(floor: String, rng: ProfitEstimate.Rng?, done: (String) -> Unit) {
+        if (floor !in SYNC_FLOORS) return done("§c$floor can't be synced yet - only ${SYNC_FLOORS.joinToString()} has drop tables so far.")
+        val apiKey = ModConfig.get().hypixelApiKey
+        if (apiKey.isNullOrBlank()) return done("§cSyncing needs a Hypixel API key, to read your completions: /ft apikey <key>")
+        val player = Minecraft.getInstance().player ?: return
+        val name = player.gameProfile.name
+        val master = floor.startsWith("M")
+        val tier = floor.drop(1).toIntOrNull() ?: return
+        HypixelApiClient.fetchSelectedMemberAsync(player.uuid, apiKey).thenCombine(SkyblockPrices.refresh()) { member, prices -> member to prices }
+            .thenAccept { (member, prices) ->
+                Minecraft.getInstance().execute {
+                    when {
+                        member is HypixelApiClient.MemberResult.Error -> done("§cCouldn't read your completions: ${member.message}")
+                        !prices -> done("§cCouldn't get prices from the Bazaar, so nothing was synced. Try again in a moment.")
+                        member is HypixelApiClient.MemberResult.Success -> {
+                            val completions = PartyFinderWarnRules.floorCompletions(member.member, tier, master)
+                            val real = ProfitStore.runs.filter { it.floor == floor && !it.id.startsWith(ProfitEstimate.ID_PREFIX) }
+                            val count = (completions - real.size).coerceAtLeast(0)
+                            ProfitStore.removeEstimates(floor)
+                            // Made up runs all end before any real one, and before this session.
+                            val newestEnd = (real.minOfOrNull { it.enteredAt } ?: Long.MAX_VALUE).coerceAtMost(sessionStart) - SYNC_GAP_MILLIS
+                            ProfitStore.addAll(ProfitEstimate.runs(count, newestEnd, name, AutoCroesus.SkyblockPriceSource, SkyblockPrices.value(KEY_ID), rng))
+                            changed()
+                            val meter = rng?.let { " with the RNG meter on ${it.item}" + if (it.pity > 1.0) " and a max Pity shard" else "" } ?: " with the RNG meter off"
+                            done("§aSynced $floor to your ${"%,d".format(completions)} completions: ${"%,d".format(real.size)} recorded by Frost, and ${"%,d".format(count)} made up from the wiki's drop chances$meter. They show under All-time.")
+                        }
+                    }
+                }
             }
-        }
     }
 
-    /** Takes the made-up runs out again. How many there were. */
-    fun removeEstimate(): Int = ProfitStore.removeIds(ProfitEstimate.ID_PREFIX).also { changed() }
+    // How long before the first real run (or this session) the made-up runs end.
+    private const val SYNC_GAP_MILLIS = 60 * 60 * 1000L
 
-    /** Forgets every run of the floor showing, for /frost profit reset. How many were forgotten, and the floor. */
+    /** Forgets every run of the floor showing, made up or not, for /ft tracker reset. How many were forgotten, and the floor. */
     fun resetFloor(): Pair<Int, String> {
         val floor = shownFloor()
         val count = ProfitStore.clear(floor)
@@ -459,113 +511,85 @@ object ProfitTracker {
         draw(context, -1.0, -1.0, interactive = false)
     }
 
-    /** How big the tracker is on screen at [scale]. */
+    /** How big the tracker is on screen at [scale], in GUI pixels. */
     fun hudSize(scale: Float, interactive: Boolean = false): Pair<Int, Int> {
-        val font = Minecraft.getInstance().font
-        val lines = lines(interactive)
-        val width = lines.maxOfOrNull { line -> line.sumOf { font.width(it.text) } } ?: 0
-        return ceil((width + PADDING * 2) * scale).toInt() to ceil((lines.size * LINE_HEIGHT + PADDING * 2 - 2) * scale).toInt()
+        val layout = ProfitTrackerPanel.layout(view(interactive), scale)
+        return ceil(layout.width * scale).toInt() to ceil(layout.height * scale).toInt()
     }
 
     /** Keeps the tracker fully on screen. */
-    fun clampHud(x: Int, y: Int, scale: Float): Pair<Int, Int> {
+    fun clampHud(x: Int, y: Int, scale: Float, interactive: Boolean = false): Pair<Int, Int> {
         val client = Minecraft.getInstance()
-        val (width, height) = hudSize(scale)
+        val (width, height) = hudSize(scale, interactive)
         return x.coerceIn(0, (client.window.guiScaledWidth - width).coerceAtLeast(0)) to
             y.coerceIn(0, (client.window.guiScaledHeight - height).coerceAtLeast(0))
     }
 
-    private fun placement(): Triple<Int, Int, Float> {
+    private fun placement(interactive: Boolean): Triple<Int, Int, Float> {
         val scale = ModConfig.getProfitHudScale()
-        val (x, y) = clampHud(ModConfig.getProfitHudX(), ModConfig.getProfitHudY(), scale)
+        val (x, y) = clampHud(ModConfig.getProfitHudX(), ModConfig.getProfitHudY(), scale, interactive)
         return Triple(x, y, scale)
     }
 
     private fun draw(context: GuiGraphicsExtractor, mouseX: Double, mouseY: Double, interactive: Boolean) {
-        val (x, y, scale) = placement()
+        val (x, y, scale) = placement(interactive)
         drawAt(context, x, y, scale, interactive, mouseX, mouseY)
     }
 
     /** Draws the tracker at [x], [y]: the HUD editor's copy too. */
     fun drawAt(context: GuiGraphicsExtractor, x: Int, y: Int, scale: Float, interactive: Boolean = false, mouseX: Double = -1.0, mouseY: Double = -1.0) {
-        val font = Minecraft.getInstance().font
-        val lines = lines(interactive)
-        context.pose().pushMatrix()
-        context.pose().translate(x.toFloat(), y.toFloat())
-        context.pose().scale(scale, scale)
-        val width = lines.maxOfOrNull { line -> line.sumOf { font.width(it.text) } } ?: 0
-        if (ModConfig.isProfitHudBackgroundEnabled()) {
-            context.fill(0, 0, width + PADDING * 2, lines.size * LINE_HEIGHT + PADDING * 2 - 2, ModConfig.getProfitHudBackgroundColor())
-        }
-        val localX = (mouseX - x) / scale
-        val localY = (mouseY - y) / scale
+        val view = view(interactive)
+        val u = ((mouseX - x) / scale).toFloat()
+        val v = ((mouseY - y) / scale).toFloat()
         val dragged = dragging?.takeIf { interactive && dragMoved }
-        lines.forEachIndexed { row, line ->
-            var left = PADDING
-            val top = PADDING + row * LINE_HEIGHT
-            val drop = line.firstNotNullOfOrNull { it.drop }
-            if (dragged != null && drop == dragged) context.fill(PADDING - 1, top - 1, PADDING + width + 1, top + LINE_HEIGHT - 1, DRAGGED_FILL)
-            for (part in line) {
-                val partWidth = font.width(part.text)
-                val clickable = part.onClick != null || part.drop != null
-                val hovered = dragged == null && clickable && localX >= left && localX < left + partWidth && localY >= top - 1 && localY < top + LINE_HEIGHT - 1
-                if (hovered) context.fill(left - 1, top - 1, left + partWidth + 1, top + LINE_HEIGHT - 1, HOVER_FILL)
-                context.text(font, part.text, left, top, 0xFFFFFFFF.toInt(), true)
-                left += partWidth
-            }
-        }
-        // Where the dragged drop would land: a line above or below the drop under the mouse.
-        if (dragged != null) {
-            dropTarget(lines, localY, dragged)?.let { (row, below) ->
-                val lineY = PADDING + row * LINE_HEIGHT - 1 + if (below) LINE_HEIGHT else 0
-                context.fill(PADDING - 1, lineY - 1, PADDING + width + 1, lineY, DROP_LINE)
-            }
-        }
-        context.pose().popMatrix()
+        val target = dragged?.let { dropTarget(ProfitTrackerPanel.layout(view, scale), v, it) }
+        ProfitTrackerPanel.draw(
+            context, x.toFloat(), y.toFloat(), scale, view, ModConfig.isProfitHudBackgroundEnabled(),
+            ProfitTrackerPanel.Pointer(if (interactive) u else -1f, if (interactive) v else -1f, dragged, target),
+        )
     }
 
-    /** The drop row the mouse is over at [localY] while dragging, and whether the dragged drop goes
+    /** The drop row the mouse is over at [v] while dragging, and whether the dragged drop goes
      * below it (dragging down) rather than above. Null over anything that isn't a drop. */
-    private fun dropTarget(lines: List<List<Part>>, localY: Double, dragged: String): Pair<Int, Boolean>? {
-        val row = ((localY - PADDING + 1) / LINE_HEIGHT).toInt().takeIf { localY >= PADDING - 1 } ?: return null
-        val target = lines.getOrNull(row)?.firstNotNullOfOrNull { it.drop } ?: return null
-        if (target == dragged) return null
-        val from = lines.indexOfFirst { line -> line.any { it.drop == dragged } }
+    private fun dropTarget(layout: ProfitTrackerPanel.Layout, v: Float, dragged: String): Pair<Int, Boolean>? {
+        val row = layout.drops.indexOfFirst { v >= it.top && v < it.bottom }.takeIf { it >= 0 } ?: return null
+        if (layout.drops[row].name == dragged) return null
+        val from = layout.drops.indexOfFirst { it.name == dragged }
         return row to (from in 0 until row)
     }
 
-    private fun local(mouseX: Double, mouseY: Double): Pair<Double, Double> {
-        val (x, y, scale) = placement()
-        return (mouseX - x) / scale to (mouseY - y) / scale
+    /** The mouse in the card's design units, and the card's layout, with your inventory open. */
+    private fun local(mouseX: Double, mouseY: Double): Triple<Float, Float, ProfitTrackerPanel.Layout> {
+        val (x, y, scale) = placement(interactive = true)
+        return Triple(((mouseX - x) / scale).toFloat(), ((mouseY - y) / scale).toFloat(), ProfitTrackerPanel.layout(view(interactive = true), scale))
     }
 
     /** A click in a menu: true if it hit one of the tracker's buttons or drops. A drop starts a drag:
      * letting go somewhere else moves it there, and letting go without moving hides or shows it. */
     private fun click(mouseX: Double, mouseY: Double): Boolean {
-        val font = Minecraft.getInstance().font
-        val (localX, localY) = local(mouseX, mouseY)
-        lines(interactive = true).forEachIndexed { row, line ->
-            val top = PADDING + row * LINE_HEIGHT
-            if (localY < top - 1 || localY >= top + LINE_HEIGHT - 1) return@forEachIndexed
-            var left = PADDING
-            for (part in line) {
-                val width = font.width(part.text)
-                if (localX >= left && localX < left + width) {
-                    part.drop?.let { drop ->
-                        dragging = drop
-                        dragFromY = localY
-                        dragMoved = false
-                        return true
-                    }
-                    val action = part.onClick ?: return false
-                    action()
-                    Sounds.play(CLICK_SOUND, 60, 100)
-                    return true
+        val (u, v, layout) = local(mouseX, mouseY)
+        layout.buttons.firstOrNull { it.contains(u, v) }?.let { button ->
+            when (button.id) {
+                ProfitTrackerPanel.COLLAPSE -> ModConfig.setProfitCollapsed(!ModConfig.isProfitCollapsed())
+                ProfitTrackerPanel.SESSION -> ModConfig.setProfitTotal(false)
+                ProfitTrackerPanel.TOTAL -> ModConfig.setProfitTotal(true)
+                ProfitTrackerPanel.PREV -> stepFloor(-1)
+                ProfitTrackerPanel.NEXT -> stepFloor(1)
+                ProfitTrackerPanel.RESET -> if (confirmingReset()) {
+                    confirmResetUntil = 0
+                    resetSession()
+                } else {
+                    confirmResetUntil = System.currentTimeMillis() + CONFIRM_MILLIS
                 }
-                left += width
             }
+            Sounds.play(CLICK_SOUND, 60, 100)
+            return true
         }
-        return false
+        val drop = layout.drops.firstOrNull { v >= it.top && v < it.bottom && u >= 0f && u < layout.width } ?: return false
+        dragging = drop.name
+        dragFromY = v.toDouble()
+        dragMoved = false
+        return true
     }
 
     private fun drag(mouseY: Double): Boolean {
@@ -582,10 +606,10 @@ object ProfitTracker {
             Sounds.play(CLICK_SOUND, 60, 100)
             return true
         }
-        val lines = lines(interactive = true)
-        val (row, below) = dropTarget(lines, local(0.0, mouseY).second, dragged) ?: return true
-        val target = lines[row].firstNotNullOf { it.drop }
-        val order = lines.mapNotNull { line -> line.firstNotNullOfOrNull { it.drop } }.toMutableList()
+        val (_, v, layout) = local(0.0, mouseY)
+        val (row, below) = dropTarget(layout, v, dragged) ?: return true
+        val target = layout.drops[row].name
+        val order = layout.drops.map { it.name }.toMutableList()
         order.remove(dragged)
         order.add(order.indexOf(target) + if (below) 1 else 0, dragged)
         // Drops listed past Drops Shown keep their places after these.

@@ -10,7 +10,9 @@
     "CameraMixin",
     "MultiPlayerGameModeMixin",
     "ScreenMixin",
-    "AbstractContainerScreenMixin"
+    "AbstractContainerScreenMixin",
+    "AbstractSignEditScreenMixin",
+    "ChatScreenAccessor"
   ],
   "injectors": {
     "defaultRequire": 1

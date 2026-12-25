@@ -41,4 +41,44 @@ class BloodTimerRulesTest {
         assertTrue(BloodTimerRules.showsForClass(onlyMage = true, playerClass = null))
         assertTrue(BloodTimerRules.showsForClass(onlyMage = false, playerClass = "Tank"))
     }
+
+    @Test
+    fun `the kill alert waits for the Watcher's line to come and go`() {
+        // On time: the line came and went before 20s.
+        val quick = BloodTimerRules.WatcherLine()
+        quick.said(15.0)
+        quick.overHead(true)
+        quick.overHead(false)
+        assertFalse(BloodTimerRules.killDue(19.9, 20, quick))
+        assertTrue(BloodTimerRules.killDue(20.0, 20, quick))
+
+        // A slow Watcher: at 20s his line is still over his head, so the alert waits for it to go.
+        val slow = BloodTimerRules.WatcherLine()
+        slow.said(18.0)
+        slow.overHead(true)
+        assertFalse(BloodTimerRules.killDue(20.0, 20, slow))
+        assertFalse(BloodTimerRules.killDue(22.5, 20, slow))
+        slow.overHead(false)
+        assertTrue(BloodTimerRules.killDue(22.55, 20, slow))
+
+        // Not said yet at 20s: wait.
+        val late = BloodTimerRules.WatcherLine()
+        late.overHead(false)
+        assertFalse(BloodTimerRules.killDue(21.0, 20, late))
+    }
+
+    @Test
+    fun `away from blood the kill alert goes by chat, and never waits forever`() {
+        // Said in chat, but his head is too far away to see: counts as gone a moment later.
+        val away = BloodTimerRules.WatcherLine()
+        away.said(17.0)
+        away.overHead(false)
+        assertFalse(BloodTimerRules.killDue(19.9, 20, away))
+        assertTrue(BloodTimerRules.killDue(20.0, 20, away))
+
+        // Never said or seen at all: it fires anyway, a while past the usual time.
+        val never = BloodTimerRules.WatcherLine()
+        assertFalse(BloodTimerRules.killDue(34.9, 20, never))
+        assertTrue(BloodTimerRules.killDue(20 + BloodTimerRules.GIVE_UP_SECONDS, 20, never))
+    }
 }

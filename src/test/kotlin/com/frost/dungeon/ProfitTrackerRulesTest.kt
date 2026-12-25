@@ -166,4 +166,25 @@ class ProfitTrackerRulesTest {
         assertEquals("§d", ProfitTrackerRules.dropColor("Wither Essence", "§dWither Essence §8x30", null))
         assertEquals("§f", ProfitTrackerRules.dropColor("Mystery", "Mystery", null))
     }
+
+    @Test
+    fun `runs Croesus says were opened without Frost stop counting as unopened`() {
+        val now = 100 * hour
+        val runs = (0 until 4).map { run("r$it", (30 + 2 * it) * minute, now) }
+        runs[0].chests += OpenedChest("Bedrock", 2_000_000, false, emptyList())
+        fun shown(minutes: Int, chest: String?) = ProfitTrackerRules.CroesusRun("M5", party, ProfitTrackerRules.agoRange("$minutes minutes"), chest)
+        // Newest first: the looted one, two opened before Frost could see, one still to open.
+        val shown = listOf(shown(30, "Bedrock"), shown(32, "Wood"), shown(34, "Gold"), shown(36, null))
+        val found = ProfitTrackerRules.openedElsewhere(runs, shown, now)
+        assertEquals(listOf(runs[1], runs[2]), found)
+        found.forEach { it.openedElsewhere = true }
+        assertEquals(1, ProfitTrackerRules.summarize(runs, runs, Prices, null, null, emptySet()).unopened)
+        // Once marked, they aren't found again.
+        assertEquals(emptyList(), ProfitTrackerRules.openedElsewhere(runs, shown, now))
+        // Seeing every page, a run Croesus doesn't list as still to open isn't waiting either.
+        val missed = run("missed", 3 * hour, now)
+        val all = runs + missed
+        assertEquals(listOf(missed), ProfitTrackerRules.openedElsewhere(all, shown, now, complete = true))
+        assertEquals(emptyList(), ProfitTrackerRules.openedElsewhere(all, shown, now, complete = false))
+    }
 }

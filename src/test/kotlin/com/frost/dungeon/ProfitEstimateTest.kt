@@ -18,25 +18,52 @@ class ProfitEstimateTest {
         override fun idForName(name: String): String? = name.takeIf { it in byName }
     }
 
+    private fun count(runs: List<ProfitTrackerRules.TrackedRun>, drop: String) =
+        runs.sumOf { run -> run.chests.sumOf { chest -> chest.loot.count { it.plain == drop } } }
+
     @Test
-    fun `the estimate is a full M5 history, all in the past and opened`() {
-        val now = 1_000_000_000_000L
-        val runs = ProfitEstimate.runs(7747, now, "Steve", Prices, 400_000.0)
+    fun `the estimate is a full M5 history, ending when asked and opened`() {
+        val end = 1_000_000_000_000L
+        val runs = ProfitEstimate.runs(7747, end, "Steve", Prices, 400_000.0)
         assertEquals(7747, runs.size)
         assertTrue(runs.all { it.floor == "M5" && it.looted && it.id.startsWith(ProfitEstimate.ID_PREFIX) })
         assertTrue(runs.zipWithNext().all { (a, b) -> a.endedAt < b.enteredAt })
-        assertTrue(runs.last().endedAt <= now - 48 * 3_600_000L)
-        assertEquals(1, runs.sumOf { run -> run.chests.sumOf { chest -> chest.loot.count { it.plain == "Livid Dye" } } })
+        assertEquals(end, runs.last().endedAt)
         assertEquals(0, runs.sumOf { it.kismets })
         // Chests are opened the way a player would, so the history makes money.
         val summary = ProfitTrackerRules.summarize(runs, runs, Prices, 400_000.0, null, emptySet())
         assertTrue(summary.profit > 0, "profit ${summary.profit}")
         assertTrue(runs.all { run -> run.chests.count { !it.key } == 1 })
-        // The meter raises the star's chance up to 3x, so most drop on their own before it fills.
-        val stars = runs.sumOf { run -> run.chests.sumOf { chest -> chest.loot.count { it.plain == "Third Master Star" } } }
-        assertTrue(stars in 100..250, "$stars Third Master Stars")
         // Runs take a minute and a half on average.
         val average = summary.averageRunMillis ?: 0
         assertTrue(average in 88_000L..92_000L, "average run ${average}ms")
+    }
+
+    @Test
+    fun `the RNG meter makes its drop more common`() {
+        val end = 1_000_000_000_000L
+        val off = ProfitEstimate.runs(7747, end, "Steve", Prices, 400_000.0)
+        val star = ProfitEstimate.Rng("Third Master Star", 48_900.0, ProfitEstimate.MAX_PITY)
+        val onStar = ProfitEstimate.runs(7747, end, "Steve", Prices, 400_000.0, star)
+        val legion = ProfitEstimate.Rng("Enchanted Book (Legion I)", 4_890.0)
+        val onLegion = ProfitEstimate.runs(7747, end, "Steve", Prices, 400_000.0, legion)
+        val stars = count(onStar, "Third Master Star")
+        assertTrue(stars > count(off, "Third Master Star"), "$stars stars with the meter, ${count(off, "Third Master Star")} without")
+        // At least one guaranteed every 48,900 / (305 * 1.1) runs.
+        assertTrue(stars >= 7747 * 305 * 1.1 / 48_900, "$stars stars")
+        assertTrue(count(onLegion, "Enchanted Book (Legion I)") > count(off, "Enchanted Book (Legion I)"))
+    }
+
+    @Test
+    fun `rng names are read loosely`() {
+        assertEquals("Third Master Star", ProfitEstimate.rngItem("star"))
+        assertEquals("Enchanted Book (Legion I)", ProfitEstimate.rngItem("legion"))
+        assertEquals("Enchanted Book (Legion I)", ProfitEstimate.rngItem("Legion1"))
+        assertEquals("Enchanted Book (Bank III)", ProfitEstimate.rngItem("bank3"))
+        assertEquals("Shadow Fury", ProfitEstimate.rngItem("shadowfury"))
+        assertEquals("Shadow Fury", ProfitEstimate.rngItem("fury"))
+        assertEquals(null, ProfitEstimate.rngItem("hyperion"))
+        // Every meter item can actually drop.
+        assertTrue(ProfitEstimate.RNG_REQUIRED.keys.all { ProfitEstimate.rngItem(it) == it })
     }
 }

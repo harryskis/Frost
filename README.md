@@ -144,7 +144,7 @@ Any room not listed is worth **1**. `/frost roomweights reset` restores these.
 - **Auto Restart on IC** queues the same floor again 30 seconds after the "entered The Catacombs" message, then clicks the re-queue button in chat and the floor in the menu it opens. If someone else leads the party, it says "!m5" (or whichever floor) in party chat instead, for their mod to queue it.
 
 **Blood Timer**: once the blood door opens, shows how long it's been. **Tick Time** (the default) counts the server's ticks the way NoammAddons' splits do, so it slows down with lag; **Real Time** is a stopwatch from the moment blood opens.
-- **Kill Alert** ("Kill Mobs!") fires once the **Kill Alert Time** (10 to 30 seconds, 20 by default) has passed, then the timer disappears.
+- **Kill Alert** ("Kill Mobs!") fires once the **Kill Alert Time** (10 to 30 seconds, 20 by default) has passed and the Watcher's "Let's see how you can handle this." has shown over his head and gone again. Some runs he's slow and can't be killed at the usual time, so if the line is still over his head (or not said yet) when the time comes, the alert waits and fires the instant it goes, the timer counting on past the time meanwhile. Away from blood, where his head can't be seen, it goes by the line in chat; if the line never comes, it fires 15 seconds late rather than not at all. Then the timer disappears.
 - **Return to Blood Warning** alerts you 1 to 5 seconds before the Kill Alert (**Warning Time**). It can be turned off.
 - Both alerts go by the same clock as the timer, so they fire right as it reaches their time.
 - **Only on Mage** limits it to runs where you're Mage.
@@ -194,13 +194,24 @@ Each alert's message, color, position, size, duration and sound can be changed, 
 **Croesus**: a movable HUD showing `Unopened Chests: xx/60`, with a big red warning at 55 or more.
 - **HUD Look**: the **Label** (Unopened Chests, Croesus, Chests or just the count), **HUD Scale**, **Text Color**, **Text Shadow**, a **Background** and its color, **Warn At** (how many chests turn it to the **Warning Color**) and the on-screen **Warning Alert**.
 
-**Profit Tracker**: in the Dungeon Hub, shows what your runs' Croesus chests were worth, per floor, laid out like SkyHanni's trackers.
+**Profit Tracker**: in the Dungeon Hub, shows what your runs' Croesus chests were worth, per floor, on the same dark rounded card as Session Info, with the floor (red for Master Mode, blue for normal) and Session or All-time in its heading.
 - Each run you finish is recorded (floor, party, start and end). When you open its chests at Croesus, by hand or with Auto Croesus, Frost matches the run from its tooltip (floor, players and "Completed: 5 hours ago") and adds what was in each chest.
 - Drops are colored by rarity, and ultimate enchantment books (like Legion) are pink.
-- It lists every drop at live prices, then the **Chest Costs**, **Dungeon Chest Keys** and **Kismet Feathers** used, the **Profit**, **Profit/Hour (runs)** (time inside runs), **Profit/Hour (real)** (queueing and warping included, breaks over 5 minutes left out), and the average profit and time per run.
-- Open your inventory in the hub to switch between **Session** and **All-time**, change floor, or reset the session. Click the arrow by the title to fold the list up to just the profit, or open it again. Drag a drop to move it (the order is saved; it starts with Third Master Star, Legion I, Wither Essence, Undead Essence and Shadow Fury), or click one to leave it out of the profit. Legion I is always listed, even past **Drops Shown**.
-- Runs played without Frost, or before it was installed, can't be matched, so their chests aren't counted.
-- `/ft profit session` resets the session. `/ft profit reset` forgets every run of the floor showing. Runs are kept in `config/frost-profit.json`.
+- It lists every drop at live prices, then the costs (chests, **Dungeon Chest Keys** and **Kismet Feathers**), the **Profit**, **Per hour (runs)** (time inside runs), **Per hour (real)** (queueing and warping included, breaks over 5 minutes left out), and the average profit and time per run.
+- Open your inventory in the hub for its controls: **Session** or **All-time**, the floor with arrows that step through every floor from F1 to M7, ↻ to reset the session (click it again to confirm), and a chevron that folds it down to just the profit. Drag a drop to move it (the order is saved; it starts with Third Master Star, Legion I, Wither Essence, Undead Essence and Shadow Fury), or click one to leave it out of the profit. Legion I is always listed, even past **Drops Shown**.
+- Runs played without Frost, or before it was installed, can't be matched, so their chests aren't counted. Once you've looked through every Croesus page, runs it doesn't list as still to open stop counting as unopened.
+- `/ft tracker sync <floor|all>` brings All-time up to how many times you've finished the floor, by your completions on the Hypixel API (needs an API key). Runs Frost didn't record are made up from the wiki's drop chances. Add `rng:<drop>` for what your RNG meter was set to (`rng:star`, `rng:legion`, `rng:fury`...; `rng:off` by default) and `pity` for a max Pity shard, like `/ft tracker sync m5 rng:star pity`. Only M5 so far.
+- `/ft tracker reset` takes the floor showing back to 0 runs. `/ft tracker session` resets the session. Runs are kept in `config/frost-profit.json`.
+
+**Session Info**: this session's runs at a glance, every floor together, on a dark rounded card under a heading like "Session Info · M5 · 1h 45m" with how long the session has gone on since its first run (Master Mode floors in red, normal ones in blue). The session starts with the game. Move it with `/ft edithud`.
+- **Show In** picks where it shows. In the Dungeon Hub: **Always**, or only with your **Inventory** open (one or the other, or neither). In runs, any of **Always**, **Inventory** and **Bossfight**.
+- With your inventory open, two buttons sit by the heading: ↻ resets the session (click it again to confirm), and ⏸/▶ pauses and resumes it. While paused, runs that end, their XP, and the time don't count. The Profit Tracker's session reset also resets this one.
+- Runs completed, and how many still have chests to open.
+- Average run time, and runs per hour at that pace (an hour over the average run). Profit per hour also allows about 8 seconds between runs for the next dungeon to load.
+- Profit: what runs with their chests opened really made, plus your usual profit per run on that floor (the tracker's all-time figure, which `/ft tracker sync` fills in) for each run still to open. A `~` means some of it is that guess.
+- XP gained, read from each run's summary: Catacombs, then each class's XP on the line under it, most first, each number in its class color (Archer orange, Berserk dark red, Healer pink, Mage aqua, Tank dark green) in 3 digits like 665k.
+- Total downtime: only the gaps someone in the party typed `!dt` for, or that followed someone leaving the party (left, removed, or kicked for being offline), you leaving or being kicked, or the party being disbanded, during the run or after it, each from the run's end until the next "[MVP+] Steve entered MM The Catacombs, Floor V!" line in chat. Gaps nobody asked for, like plain requeueing, don't count.
+- **Lines** turns each line on or off and moves it up or down.
 
 **Auto Croesus**: claims your run chests for you. Stand next to Croesus, open its menu, and click **Start** on the panel beside it.
 - It works from your oldest run to your newest.
@@ -223,11 +234,15 @@ Each alert's message, color, position, size, duration and sound can be changed, 
 
 **Chat Ping**: plays a sound when someone writes @ and your name in chat, like "@Steve come to blood". Any case works, your own messages don't count, and the sound, volume and pitch can be changed.
 
+**Math** (on by default): type a sum in chat, like `50*20`, and the answer shows after it in green: `= 1,000`. Click the answer to put it in place of the sum; Enter still sends what you typed. `+ - * x /` work, with brackets, and `k`, `m` and `b` for thousands, millions and billions (`1.5m/4`). Answers are rounded to 2 decimal places.
+- **Signs**: a sum typed on a sign, like the Bazaar's and Auction House's amount and price boxes, is sent as its answer when you close it.
+
 **Etherwarp Container Fix**: lets you etherwarp onto crafting tables, hoppers, cauldrons, furnaces and similar blocks instead of opening them. Levers, skulls, chests and buttons still work normally for secrets.
 
 ### Spotify
 
-**Spotify Link** (`/frost` → Misc): skip, go back, and play or pause Spotify from in-game. Bind the commands to keys with Keybinds. It needs Spotify Premium, because Spotify only allows playback control on Premium accounts.
+**Spotify** (`/frost` → Misc): skip, go back, and play or pause Spotify from in-game. Bind the commands to keys with Keybinds. It needs Spotify Premium, because Spotify only allows playback control on Premium accounts.
+- **Jam Link**: in Spotify, start a Jam, then Invite > Copy link, and paste it here or run `/ft spotify jam <link>`. When anyone in your party, you included, types `!jam` in party chat, Frost posts the link there for them to join. This part doesn't need the Spotify login (starting a Jam in Spotify does need Premium). Turn it off with **Reply to !jam**.
 
 <details>
 <summary>Spotify setup</summary>
@@ -277,7 +292,8 @@ Every command works as `/frost` or, for short, `/ft`.
 | `/frost aim edit` | Toggles Aim Assist edit mode. |
 | `/frost shitters add <name> <reason>` | Adds a player to your own M5 Shitters additions. |
 | `/frost shitters remove \| reason \| list \| reload` | Manages and reloads the M5 Shitters list. |
-| `/frost spotify help` | Walks you through setting up Spotify Link, step by step. |
+| `/frost spotify help` | Walks you through setting up Spotify, step by step. |
+| `/frost spotify jam <link>` | Saves your Spotify Jam link for `!jam` in party chat. `/frost spotify jam` shows it, `/frost spotify jam clear` removes it. |
 | `/frost spotify clientid \| login \| status` | Sets up Spotify. |
 | `/frost spotify next \| previous \| playpause` | Controls playback. |
 | `/frost pb <player> <floor> [comp]` | Shows a player's S+ personal best on a floor (`f7`, `m5`…), or their fastest completion with `comp`. |

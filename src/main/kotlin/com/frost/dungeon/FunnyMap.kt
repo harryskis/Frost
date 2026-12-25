@@ -181,7 +181,8 @@ object FunnyMap {
         val self = Minecraft.getInstance().player?.gameProfile?.name
         val markers = decorations.filter { it.type().value() != MapDecorationTypes.FRAME.value() }
             .map { DungeonMapReader.readMarker(it.x(), it.y(), it.rot(), layout) }
-        return aliveParty.filter { it != self }.zip(markers).toMap()
+        val order = aliveParty.filter { it != self }
+        return order.zip(markers).toMap().also { MapDebug.onMarkers(decorations, order, it) }
     }
 
     /** Fed by Frost's own chat listener. Chat rather than the map, since it says so the moment it

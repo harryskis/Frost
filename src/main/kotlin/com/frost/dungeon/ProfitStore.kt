@@ -47,6 +47,14 @@ object ProfitStore {
     }
 
     /** Forgets every run of [floor], or every run at all with null. How many were forgotten. */
+    /** Takes out [floor]'s made-up runs. How many there were. */
+    fun removeEstimates(floor: String): Int {
+        val before = runs.size
+        runs.removeAll { it.floor == floor && it.id.startsWith(ProfitEstimate.ID_PREFIX) }
+        save()
+        return before - runs.size
+    }
+
     fun clear(floor: String?): Int {
         val before = runs.size
         runs.removeAll { floor == null || it.floor == floor }
@@ -81,7 +89,7 @@ object ProfitStore {
     private class SavedRun(
         val id: String?, val floor: String?, val players: List<String>?,
         val enteredAt: Long?, val startedAt: Long?, val endedAt: Long?,
-        val chests: List<SavedChest>?, val kismets: Int?,
+        val chests: List<SavedChest>?, val kismets: Int?, val openedElsewhere: Boolean?,
     )
 
     private class SavedChest(val name: String?, val cost: Long?, val key: Boolean?, val loot: List<SavedLine>?, val openedAt: Long?)
@@ -91,7 +99,7 @@ object ProfitStore {
     private fun toSaved(run: TrackedRun) = SavedRun(
         run.id, run.floor, run.players, run.enteredAt, run.startedAt, run.endedAt,
         run.chests.map { chest -> SavedChest(chest.name, chest.cost, chest.key, chest.loot.map { SavedLine(it.plain, it.formatted) }, chest.openedAt) },
-        run.kismets,
+        run.kismets, run.openedElsewhere.takeIf { it },
     )
 
     private fun fromSaved(saved: SavedRun): TrackedRun? {
@@ -104,7 +112,7 @@ object ProfitStore {
         }
         return TrackedRun(
             saved.id ?: return null, saved.floor ?: return null, saved.players.orEmpty(),
-            saved.enteredAt ?: startedAt, startedAt, endedAt, chests.toMutableList(), saved.kismets ?: 0,
+            saved.enteredAt ?: startedAt, startedAt, endedAt, chests.toMutableList(), saved.kismets ?: 0, saved.openedElsewhere ?: false,
         )
     }
 }

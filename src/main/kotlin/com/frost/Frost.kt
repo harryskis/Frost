@@ -6,6 +6,7 @@ import com.frost.dungeon.AimAssist
 import com.frost.dungeon.AutoCroesus
 import com.frost.dungeon.AutoLeap
 import com.frost.dungeon.BloodRushAlert
+import com.frost.dungeon.ProfitEstimate
 import com.frost.dungeon.ProfitTracker
 import com.frost.dungeon.MapInfo
 import com.frost.dungeon.Croesus
@@ -26,9 +27,12 @@ import com.frost.dungeon.NoammBridge
 import com.frost.party.PartyFinderWarn
 import com.frost.update.AutoUpdater
 import com.frost.dungeon.LeapFix
+import com.frost.dungeon.MapDebug
+import com.frost.dungeon.SessionInfo
 import com.frost.dungeon.M5AutoUlt
 import com.frost.dungeon.Mimic
 import com.frost.dungeon.AutoRefill
+import com.frost.qol.ChatMath
 import com.frost.qol.ChatPing
 import com.frost.dungeon.PuzzleDone
 import com.frost.dungeon.RoomPb
@@ -56,9 +60,10 @@ import com.frost.session.PartyMember
 import com.frost.shitters.M5Shitters
 import com.frost.spotify.SpotifyApiClient
 import com.frost.spotify.SpotifyAuth
+import com.frost.spotify.SpotifyJam
+import com.frost.spotify.SpotifyJamRules
 import com.frost.summary.RunSummary
 import com.frost.util.TextUtils
-import com.mojang.brigadier.arguments.IntegerArgumentType
 import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
@@ -232,6 +237,10 @@ object Frost : ClientModInitializer {
         Mimic.register()
         PuzzleDone.register()
         AutoLeap.register()
+        ChatMath.register()
+        MapDebug.register()
+        SpotifyJam.register()
+        SessionInfo.register()
         AutoRefill.register()
         LagTime.register()
         AutoUpdater.register()
@@ -289,9 +298,6 @@ object Frost : ClientModInitializer {
 
     // Every command works as /frost or, for short, /ft.
     private val COMMAND_NAMES = listOf("frost", "ft")
-
-    // The most runs /ft profit estimate makes up.
-    private const val MAX_ESTIMATE_RUNS = 100_000
 
     private fun registerCommands() {
         ClientCommandRegistrationCallback.EVENT.register { dispatcher, _ ->
@@ -450,42 +456,32 @@ object Frost : ClientModInitializer {
                     ),
             )
             .then(
-                ClientCommands.literal("profit")
+                ClientCommands.literal("tracker")
                     .executes {
-                        localMessage("§7Usage: /ft profit session (starts the session afresh), /ft profit reset (forgets every run of the floor showing), /ft profit estimate <runs> (adds a rough made-up history of that many M5 runs, to see how it looks).")
+                        localMessage("§7Usage: /ft tracker sync <floor|all> [rng:<drop>|rng:off] [pity] (fills All-time up to your completions), /ft tracker reset (back to 0 runs on the floor showing), /ft tracker session (starts the session afresh).")
                         1
                     }
                     .then(
-                        ClientCommands.literal("estimate")
+                        ClientCommands.literal("sync")
                             .executes {
-                                // None unless asked for: the number is your own M5 runs.
-                                localMessage("§7Usage: /ft profit estimate <runs> adds a rough made-up history of that many M5 runs, from the wiki's drop chances, to see how the tracker looks. /ft profit estimate remove takes it out.")
+                                localMessage("§7Usage: /ft tracker sync <floor|all> [rng:<drop>|rng:off] [pity] - like /ft tracker sync m5 rng:star pity. Brings All-time up to how many times you've finished the floor, making up the runs Frost didn't record from the wiki's drop chances. rng: is what your RNG meter was set to (rng:star, rng:legion, rng:fury...), off by default, and pity is a max Pity shard. Only M5 so far.")
                                 1
                             }
                             .then(
-                                ClientCommands.argument("runs", IntegerArgumentType.integer(0, MAX_ESTIMATE_RUNS)).executes { context ->
-                                    val runs = IntegerArgumentType.getInteger(context, "runs")
-                                    if (runs == 0) {
-                                        val count = ProfitTracker.removeEstimate()
-                                        localMessage("§aNo estimate added${if (count > 0) " - removed the old one of $count runs" else ""}.")
-                                        return@executes 1
+                                ClientCommands.argument("floor", StringArgumentType.word())
+                                    .suggests { _, builder -> SharedSuggestionProvider.suggest(listOf("all") + (1..7).map { "f$it" } + (1..7).map { "m$it" }, builder) }
+                                    .executes { ctx ->
+                                        syncTracker(StringArgumentType.getString(ctx, "floor"), "")
+                                        1
                                     }
-                                    localMessage("§7Getting prices for the estimate...")
-                                    ProfitTracker.addEstimate(runs) { ok ->
-                                        localMessage(
-                                            if (ok) "§aAdded a rough estimate of ${"%,d".format(runs)} M5 runs, from the wiki's drop chances. It shows under All-time. §7/ft profit estimate remove §atakes it out."
-                                            else "§cCouldn't get prices from the Bazaar, so the estimate wasn't added. Try again in a moment.",
-                                        )
-                                    }
-                                    1
-                                },
-                            )
-                            .then(
-                                ClientCommands.literal("remove").executes {
-                                    val count = ProfitTracker.removeEstimate()
-                                    localMessage("§aRemoved $count estimated runs. Your real runs are untouched.")
-                                    1
-                                },
+                                    .then(
+                                        ClientCommands.argument("options", StringArgumentType.greedyString())
+                                            .suggests { _, builder -> SharedSuggestionProvider.suggest(listOf("rng:off", "rng:star", "rng:legion", "rng:fury", "pity"), builder) }
+                                            .executes { ctx ->
+                                                syncTracker(StringArgumentType.getString(ctx, "floor"), StringArgumentType.getString(ctx, "options"))
+                                                1
+                                            },
+                                    ),
                             ),
                     )
                     .then(
@@ -498,16 +494,26 @@ object Frost : ClientModInitializer {
                     .then(
                         ClientCommands.literal("reset")
                             .executes {
-                                localMessage("§eThis forgets every run of the floor the Profit Tracker is showing, for good. Type §f/ft profit reset confirm §eto do it.")
+                                localMessage("§eThis takes the floor the Profit Tracker is showing back to 0 runs, forgetting every run Frost saved of it, made up or not. Type §f/ft tracker reset confirm §eto do it.")
                                 1
                             }
                             .then(
                                 ClientCommands.literal("confirm").executes {
                                     val (count, floor) = ProfitTracker.resetFloor()
-                                    localMessage("§aForgot $count $floor ${if (count == 1) "run" else "runs"}.")
+                                    localMessage("§a$floor reset to 0 runs - forgot $count ${if (count == 1) "run" else "runs"}.")
                                     1
                                 },
                             ),
+                    ),
+            )
+            .then(
+                ClientCommands.literal("debug")
+                    .then(
+                        ClientCommands.literal("map").executes {
+                            MapDebug.start()
+                            localMessage("§7Recording the dungeon map's heads for 10 seconds - stay in the run while a head is spinning.")
+                            1
+                        },
                     ),
             )
             .then(
@@ -575,16 +581,16 @@ object Frost : ClientModInitializer {
      * [ModConfig.customKeybinds] / KeybindsScreen) instead of needing a second, parallel
      * keybind system.
      */
-    /** True (and no-op) if the Spotify Link feature is turned off (see the click GUI
+    /** True (and no-op) if the Spotify feature is turned off (see the click GUI
      * row) - shown once here rather than duplicated in every subcommand below. */
     private fun spotifyLinkDisabled(): Boolean {
         if (ModConfig.isSpotifyLinkEnabled()) return false
-        localMessage("§cSpotify Link is turned off - enable it from /frost > Misc first.")
+        localMessage("§cSpotify is turned off - enable it from /frost > Misc first.")
         return true
     }
 
     /**
-     * `/ft spotify help` - setting up Spotify Link step by step, since making your own Spotify app
+     * `/ft spotify help` - setting up Spotify step by step, since making your own Spotify app
      * trips up new users. The dashboard link and the redirect address can be clicked: the link
      * opens, and the address is copied, as it has to be pasted in exactly.
      */
@@ -592,8 +598,8 @@ object Frost : ClientModInitializer {
         val player = Minecraft.getInstance().player ?: return
         val dashboard = "https://developer.spotify.com/dashboard"
         val lines = listOf(
-            Component.literal("${TextUtils.FROST_TAG}§b§lSpotify Link setup §7(needs Spotify Premium)"),
-            Component.literal("§71. Turn on §fSpotify Link §7in §f/ft §7→ Misc."),
+            Component.literal("${TextUtils.FROST_TAG}§b§lSpotify setup §7(needs Spotify Premium)"),
+            Component.literal("§71. Turn on §fSpotify §7in §f/ft §7→ Misc."),
             Component.literal("§72. Open the ").append(
                 Component.literal("§b§nSpotify Developer Dashboard").withStyle { it.withClickEvent(ClickEvent.OpenUrl(java.net.URI.create(dashboard))) },
             ).append(Component.literal(" §7and log in with your Spotify account.")),
@@ -614,7 +620,7 @@ object Frost : ClientModInitializer {
     private fun registerSpotifyCommands(): LiteralArgumentBuilder<FabricClientCommandSource> =
         ClientCommands.literal("spotify")
             .executes { ctx ->
-                ctx.source.sendFeedback(Component.literal("${TextUtils.FROST_TAG}§7/ft spotify: help | clientid <id> | login | status | next | previous | playpause"))
+                ctx.source.sendFeedback(Component.literal("${TextUtils.FROST_TAG}§7/ft spotify: help | clientid <id> | login | status | next | previous | playpause | jam <link>"))
                 1
             }
             .then(
@@ -623,6 +629,39 @@ object Frost : ClientModInitializer {
                         showSpotifyHelp()
                         1
                     },
+            )
+            .then(
+                ClientCommands.literal("jam")
+                    .executes {
+                        val link = ModConfig.get().spotifyJamLink
+                        if (link.isNullOrBlank()) {
+                            localMessage("§7No Jam link saved. In Spotify, start a Jam, then Invite > Copy link, and run §f/ft spotify jam <link>§7.")
+                        } else {
+                            localMessage("§7Your Jam link: §f$link§7. Anyone typing §f!jam §7in party chat gets it. §8(/ft spotify jam clear to remove it)")
+                        }
+                        1
+                    }
+                    .then(
+                        ClientCommands.literal("clear").executes {
+                            ModConfig.setSpotifyJamLink(null)
+                            localMessage("§aJam link removed.")
+                            1
+                        },
+                    )
+                    .then(
+                        ClientCommands.argument("link", StringArgumentType.greedyString())
+                            .executes { ctx ->
+                                val link = SpotifyJamRules.link(StringArgumentType.getString(ctx, "link"))
+                                if (link == null) {
+                                    localMessage("§cThat isn't a Jam link. In Spotify, start a Jam, then Invite > Copy link - it looks like open.spotify.com/socialsession/... or spotify.link/...")
+                                    return@executes 1
+                                }
+                                ModConfig.setSpotifyJamLink(link)
+                                val off = if (!ModConfig.isSpotifyLinkEnabled()) " §7Turn on §fSpotify §7in §f/ft §7→ Misc for !jam to work." else ""
+                                localMessage("§aJam link saved. Anyone typing §f!jam §ain party chat gets it.$off")
+                                1
+                            },
+                    ),
             )
             .then(
                 ClientCommands.literal("clientid")
@@ -1361,6 +1400,32 @@ object Frost : ClientModInitializer {
      * channel, regardless of what's set there. For diagnostic/status messages (retry
      * notices, failures) that are only useful to whoever's running the mod, not the rest of
      * the party. */
+    /** /ft tracker sync: [floorArg] is a floor like "m5", or "all"; [options] can say rng:<drop> or rng:off, and pity. */
+    private fun syncTracker(floorArg: String, options: String) {
+        var rng: String? = null
+        var pity = false
+        for (option in options.split(' ').filter { it.isNotBlank() }) {
+            when {
+                option.equals("pity", ignoreCase = true) -> pity = true
+                option.startsWith("rng:", ignoreCase = true) -> rng = option.substring(4)
+                else -> return localMessage("§cDidn't understand §f$option§c. Use rng:<drop>, rng:off or pity, like /ft tracker sync m5 rng:star pity.")
+            }
+        }
+        val meter = when {
+            rng == null || rng.equals("off", ignoreCase = true) -> null
+            else -> {
+                val item = ProfitEstimate.rngItem(rng)
+                    ?: return localMessage("§cNo M5 drop called §f$rng§c for the RNG meter. Try rng:star, rng:legion, rng:fury, rng:dagger or rng:off.")
+                ProfitEstimate.Rng(item, ProfitEstimate.RNG_REQUIRED.getValue(item), if (pity) ProfitEstimate.MAX_PITY else 1.0)
+            }
+        }
+        if (pity && meter == null) return localMessage("§cA Pity shard only matters with the RNG meter on - add rng:<drop>.")
+        val floors = if (floorArg.equals("all", ignoreCase = true)) ProfitTracker.SYNC_FLOORS.toList() else listOf(floorArg.uppercase())
+        if (floors.any { !Regex("^[FM][1-7]$").matches(it) }) return localMessage("§cNo floor called §f$floorArg§c. Use one like m5 or f7, or all.")
+        localMessage("§7Reading your completions and getting prices...")
+        for (floor in floors) ProfitTracker.sync(floor, meter, ::localMessage)
+    }
+
     private fun localMessage(text: String) {
         val player = Minecraft.getInstance().player
         if (player == null) {

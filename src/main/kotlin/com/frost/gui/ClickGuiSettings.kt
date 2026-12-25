@@ -1023,3 +1023,196 @@ object CheatMarker {
 
     fun tooltip(cheat: Boolean, text: String): String = if (cheat) "$WARNING\n\n$text" else text
 }
+
+/**
+ * A list of things, each with its own on/off switch, put in any order with the arrows beside them:
+ * ▲ moves one up a place, ▼ down. [labels] names each by its id, in no particular order; [order]
+ * is the ids in the order shown, saved with [onReorder].
+ */
+class OrderedToggleSetting(
+    name: String,
+    description: String,
+    private val labels: Map<String, String>,
+    private val order: () -> List<String>,
+    private val onReorder: (List<String>) -> Unit,
+    private val isOn: (String) -> Boolean,
+    private val setOn: (String, Boolean) -> Unit,
+) : GuiSetting(name, description) {
+    override val height: Int get() = ClickGuiLayout.ROW_HEIGHT * (labels.size + 1)
+
+    private fun ids(): List<String> = order().filter { it in labels } + labels.keys.filter { it !in order() }
+
+    private fun rowTop(index: Int) = y + ClickGuiLayout.ROW_HEIGHT * (index + 1)
+    private fun switchLeft() = x + width - ClickGuiLayout.PADDING - SWITCH_WIDTH
+    private fun downLeft() = switchLeft() - GAP - ARROW_WIDTH
+    private fun upLeft() = downLeft() - ARROW_WIDTH
+
+    private fun over(mouseX: Double, mouseY: Double, left: Int, top: Int, w: Int) =
+        mouseX >= left && mouseX < left + w && mouseY >= top && mouseY < top + ClickGuiLayout.ROW_HEIGHT
+
+    override fun render(frame: GuiFrame) {
+        drawLabel(frame, rowHeight = ClickGuiLayout.ROW_HEIGHT)
+        val mouseX = frame.mouseX.toDouble()
+        val mouseY = frame.mouseY.toDouble()
+        val ids = ids()
+        ids.forEachIndexed { index, id ->
+            val top = rowTop(index)
+            val textTop = top + (ClickGuiLayout.ROW_HEIGHT - 8) / 2
+            frame.context.text(frame.font, labels.getValue(id), x + ClickGuiLayout.PADDING + INDENT, textTop, ClickGuiColors.TEXT, false)
+            fun arrow(glyph: String, left: Int, usable: Boolean) {
+                val color = when {
+                    !usable -> ClickGuiColors.SURFACE
+                    over(mouseX, mouseY, left, top, ARROW_WIDTH) -> ClickGuiColors.ACCENT_HOVER
+                    else -> ClickGuiColors.TEXT_DIM
+                }
+                frame.context.text(frame.font, glyph, left + (ARROW_WIDTH - frame.font.width(glyph)) / 2, textTop, color, false)
+            }
+            arrow(UP, upLeft(), index > 0)
+            arrow(DOWN, downLeft(), index < ids.lastIndex)
+            val on = isOn(id)
+            val hovered = over(mouseX, mouseY, switchLeft(), top, SWITCH_WIDTH)
+            val color = when {
+                on && hovered -> ClickGuiColors.ACCENT_HOVER
+                on -> ClickGuiColors.ACCENT
+                hovered -> ClickGuiColors.SURFACE_HOVER
+                else -> ClickGuiColors.SURFACE
+            }
+            val switchTop = top + (ClickGuiLayout.ROW_HEIGHT - SWITCH_HEIGHT) / 2
+            frame.context.softFill(switchLeft(), switchTop, switchLeft() + SWITCH_WIDTH, switchTop + SWITCH_HEIGHT, color)
+            val knobSize = SWITCH_HEIGHT - KNOB_INSET * 2
+            val knobLeft = if (on) switchLeft() + SWITCH_WIDTH - KNOB_INSET - knobSize else switchLeft() + KNOB_INSET
+            frame.context.softFill(knobLeft, switchTop + KNOB_INSET, knobLeft + knobSize, switchTop + KNOB_INSET + knobSize, ClickGuiColors.KNOB)
+        }
+    }
+
+    override fun mouseClicked(event: MouseButtonEvent, screen: ClickGuiScreen): Boolean {
+        if (!isOver(event.x(), event.y()) || !screen.isLeft(event)) return false
+        val ids = ids().toMutableList()
+        val index = ((event.y() - y) / ClickGuiLayout.ROW_HEIGHT).toInt() - 1
+        if (index !in ids.indices) return false
+        val top = rowTop(index)
+        val id = ids[index]
+        when {
+            over(event.x(), event.y(), switchLeft(), top, SWITCH_WIDTH) -> setOn(id, !isOn(id))
+            over(event.x(), event.y(), upLeft(), top, ARROW_WIDTH) && index > 0 -> {
+                ids.add(index - 1, ids.removeAt(index))
+                onReorder(ids)
+            }
+            over(event.x(), event.y(), downLeft(), top, ARROW_WIDTH) && index < ids.lastIndex -> {
+                ids.add(index + 1, ids.removeAt(index))
+                onReorder(ids)
+            }
+            else -> return true
+        }
+        screen.playClick()
+        return true
+    }
+
+    override fun searchNames(): List<String> = listOf(name) + labels.values
+
+    private companion object {
+        const val INDENT = 6
+        const val ARROW_WIDTH = 12
+        const val GAP = 4
+        const val SWITCH_WIDTH = 22
+        const val SWITCH_HEIGHT = 12
+        const val KNOB_INSET = 2
+        const val UP = "▲"
+        const val DOWN = "▼"
+    }
+}
+
+/**
+ * Buttons in groups under headings, each turned on or off by clicking it, lit up while on. In a
+ * group that's [Group.exclusive], turning one on turns the rest of it off; clicking the one that's
+ * on turns it off, leaving none.
+ */
+class ToggleButtonsSetting(
+    name: String,
+    description: String,
+    private val groups: List<Group>,
+) : GuiSetting(name, description) {
+    /** A heading and its buttons: [options] by id to label, in order, and which are on. */
+    class Group(
+        val title: String,
+        val options: Map<String, String>,
+        val exclusive: Boolean,
+        val chosen: () -> Set<String>,
+        val setChosen: (Set<String>) -> Unit,
+    )
+
+    override val height: Int get() = ClickGuiLayout.ROW_HEIGHT * (1 + groups.size * 2)
+
+    private class Button(val group: Group, val id: String, val label: String, val left: Int, val top: Int, val width: Int) {
+        fun contains(mouseX: Double, mouseY: Double) = mouseX >= left && mouseX < left + width && mouseY >= top && mouseY < top + BUTTON_HEIGHT
+    }
+
+    /** Where each button is: a row of them under each group's heading, sharing the row's width evenly. */
+    private fun buttons(): List<Button> = groups.flatMapIndexed { index, group ->
+        val top = y + ClickGuiLayout.ROW_HEIGHT * (2 + index * 2) + (ClickGuiLayout.ROW_HEIGHT - BUTTON_HEIGHT) / 2
+        val left = x + ClickGuiLayout.PADDING + INDENT
+        val room = width - ClickGuiLayout.PADDING * 2 - INDENT - GAP * (group.options.size - 1)
+        group.options.entries.mapIndexed { i, (id, label) ->
+            // Spread the leftover pixels over the first buttons, so the row ends flush.
+            val start = left + i * GAP + room * i / group.options.size
+            val end = left + i * GAP + room * (i + 1) / group.options.size
+            Button(group, id, label, start, top, end - start)
+        }
+    }
+
+    override fun render(frame: GuiFrame) {
+        drawLabel(frame, rowHeight = ClickGuiLayout.ROW_HEIGHT)
+        groups.forEachIndexed { index, group ->
+            val top = y + ClickGuiLayout.ROW_HEIGHT * (1 + index * 2)
+            frame.context.text(frame.font, group.title, x + ClickGuiLayout.PADDING + INDENT, top + (ClickGuiLayout.ROW_HEIGHT - 8) / 2, ClickGuiColors.TEXT_DIM, false)
+        }
+        val mouseX = frame.mouseX.toDouble()
+        val mouseY = frame.mouseY.toDouble()
+        for (button in buttons()) {
+            val on = button.id in button.group.chosen()
+            val hovered = button.contains(mouseX, mouseY)
+            val color = when {
+                on && hovered -> ClickGuiColors.ACCENT_HOVER
+                on -> ClickGuiColors.ACCENT
+                hovered -> ClickGuiColors.SURFACE_HOVER
+                else -> ClickGuiColors.SURFACE
+            }
+            frame.context.softFill(button.left, button.top, button.left + button.width, button.top + BUTTON_HEIGHT, color)
+            // Centered, and drawn smaller if it's too long for its button.
+            val textWidth = frame.font.width(button.label)
+            val room = (button.width - LABEL_MARGIN * 2).coerceAtLeast(1)
+            val labelScale = if (textWidth > room) room.toFloat() / textWidth else 1f
+            val pose = frame.context.pose()
+            pose.pushMatrix()
+            pose.translate(button.left + (button.width - textWidth * labelScale) / 2f, button.top + BUTTON_HEIGHT / 2f - 4 * labelScale + 0.5f)
+            pose.scale(labelScale, labelScale)
+            frame.context.text(frame.font, button.label, 0, 0, if (on) ClickGuiColors.TEXT else ClickGuiColors.TEXT_DIM, false)
+            pose.popMatrix()
+        }
+    }
+
+    override fun mouseClicked(event: MouseButtonEvent, screen: ClickGuiScreen): Boolean {
+        if (!isOver(event.x(), event.y()) || !screen.isLeft(event)) return false
+        val button = buttons().firstOrNull { it.contains(event.x(), event.y()) } ?: return true
+        val chosen = button.group.chosen()
+        val on = button.id in chosen
+        button.group.setChosen(
+            when {
+                button.group.exclusive -> if (on) emptySet() else setOf(button.id)
+                on -> chosen - button.id
+                else -> chosen + button.id
+            },
+        )
+        screen.playClick()
+        return true
+    }
+
+    override fun searchNames(): List<String> = listOf(name) + groups.map { it.title } + groups.flatMap { it.options.values }
+
+    private companion object {
+        const val INDENT = 6
+        const val GAP = 4
+        const val LABEL_MARGIN = 3
+        const val BUTTON_HEIGHT = 12
+    }
+}

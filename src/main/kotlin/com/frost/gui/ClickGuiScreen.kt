@@ -71,6 +71,8 @@ import com.frost.gui.map.NaRoomText
 import com.frost.shitters.M5Shitters
 import com.frost.update.AutoUpdater
 import com.frost.dungeon.MapCycle
+import com.frost.dungeon.SessionInfoRules
+import com.frost.spotify.SpotifyJamRules
 import com.mojang.blaze3d.platform.InputConstants
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
@@ -369,6 +371,7 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
                 autoPartyFeature().legitOnly(),
                 croesusFeature(),
                 profitTrackerFeature(),
+                sessionInfoFeature(),
             ),
         ),
         GuiPanel(
@@ -387,6 +390,7 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
             "Chat",
             listOf(
                 chatPingFeature(),
+                mathFeature(),
                 chatRegexFeature(),
                 mimicFeature(),
                 puzzleDoneFeature(),
@@ -421,8 +425,8 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
     )
 
     private fun spotifyLinkFeature() = GuiFeature(
-        "Spotify Link",
-        "Control Spotify playback from in-game with /frost spotify.",
+        "Spotify",
+        "Control Spotify from in-game with /ft spotify, and share your Jam link when someone in the party types !jam.",
         ModConfig::isSpotifyLinkEnabled,
         ModConfig::setSpotifyLinkEnabled,
         listOf(
@@ -432,6 +436,22 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
                 SPOTIFY_ID_MAX_LENGTH,
                 { ModConfig.get().spotifyClientId.orEmpty() },
                 { value -> value.trim().takeIf { it.isNotEmpty() }?.let(ModConfig::setSpotifyClientId) },
+            ),
+            TextSetting(
+                "Jam Link",
+                "Your Spotify Jam's invite link: in Spotify, start a Jam, then Invite > Copy link, and paste it here. Anyone in your party typing !jam in party chat gets it posted there to join.",
+                JAM_LINK_MAX_LENGTH,
+                { ModConfig.get().spotifyJamLink.orEmpty() },
+                { value ->
+                    if (value.isBlank()) ModConfig.setSpotifyJamLink(null)
+                    else SpotifyJamRules.link(value)?.let(ModConfig::setSpotifyJamLink)
+                },
+            ),
+            ToggleSetting(
+                "Reply to !jam",
+                "Posts your Jam link in party chat when anyone in the party, you included, types !jam.",
+                ModConfig::isSpotifyJamReplyEnabled,
+                ModConfig::setSpotifyJamReplyEnabled,
             ),
         ),
     )
@@ -912,6 +932,21 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
         ),
     )
 
+    private fun mathFeature() = GuiFeature(
+        "Math",
+        "Type a sum in chat, like 50*20, and the answer shows after it in green: = 1,000. Click the answer to put it in place of the sum; Enter still sends what you typed. + - * x and / work, with brackets, and k, m and b for thousands, millions and billions (1.5m/4). Rounded to 2 decimal places.",
+        ModConfig::isMathEnabled,
+        ModConfig::setMathEnabled,
+        listOf(
+            ToggleSetting(
+                "Signs",
+                "Works out a sum typed on a sign too, like the Bazaar's and Auction House's amount and price: type 64*9 and it sends 576 when you close it.",
+                ModConfig::isMathSignsEnabled,
+                ModConfig::setMathSignsEnabled,
+            ),
+        ),
+    )
+
     private fun chatPingFeature() = GuiFeature(
         "Chat Ping",
         "Plays a sound when someone writes @ and your name in chat - if you're Steve, \"@Steve come to blood\". Not for your own messages.",
@@ -1183,7 +1218,7 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
             ),
             ToggleSetting(
                 "Kill Alert",
-                "Alerts you to kill the blood mobs once the time below has passed.",
+                "Alerts you to kill the blood mobs once the time below has passed and the Watcher's \"Let's see how you can handle this.\" has gone from over his head - he's slow some runs, so it waits for that if it has to.",
                 ModConfig::isBloodDoneAlertEnabled,
                 ModConfig::setBloodDoneAlertEnabled,
             ),
@@ -1571,9 +1606,47 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
         emptyList(),
     )
 
+    private fun sessionInfoFeature() = GuiFeature(
+        "Session Info",
+        "This session's runs at a glance, every floor together: runs completed and chests still to open, average run time and runs per hour, roughly what they've made (what opened chests really made, plus your usual profit per run for the rest), the Catacombs and class XP they gave, how long the session has run, and the downtime between runs. Each line can be turned off or moved. Shown in runs and the Dungeon Hub as you pick under Show In; with your inventory open, its buttons reset the session (click twice) or pause it. Move it with /ft edithud.",
+        ModConfig::isSessionInfoEnabled,
+        ModConfig::setSessionInfoEnabled,
+        listOf(
+            ToggleButtonsSetting(
+                "Show In",
+                "Where it shows. In the Dungeon Hub: always, or only with your inventory open. In runs, any you pick: always, with your inventory open, or in the bossfight. Its buttons work wherever it shows with your inventory open.",
+                listOf(
+                    ToggleButtonsSetting.Group(
+                        "Dungeon Hub", SessionInfoRules.HUB_SHOW, exclusive = true,
+                        ModConfig::getSessionInfoShowHub, ModConfig::setSessionInfoShowHub,
+                    ),
+                    ToggleButtonsSetting.Group(
+                        "Dungeon Runs", SessionInfoRules.RUN_SHOW, exclusive = false,
+                        ModConfig::getSessionInfoShowRuns, ModConfig::setSessionInfoShowRuns,
+                    ),
+                ),
+            ),
+            OrderedToggleSetting(
+                "Lines",
+                "Turn each line on or off, and move it up or down with the arrows.",
+                SessionInfoRules.LINES,
+                ModConfig::getSessionInfoOrder,
+                ModConfig::setSessionInfoOrder,
+                { id -> id !in ModConfig.getSessionInfoHidden() },
+                ModConfig::setSessionInfoLineShown,
+            ),
+            ToggleSetting(
+                "Background",
+                "The dark rounded card behind it. Off, just its text and buttons show, the grey text in white with a shadow.",
+                ModConfig::isSessionInfoBackgroundEnabled,
+                ModConfig::setSessionInfoBackgroundEnabled,
+            ),
+        ),
+    )
+
     private fun profitTrackerFeature() = GuiFeature(
         "Profit Tracker",
-        "In the Dungeon Hub, shows what your runs' Croesus chests were worth, per floor: every drop at live prices, chest costs, Dungeon Chest Keys and Kismet Feathers, the profit, and the profit per hour, over time in runs and over real time with queueing included. Runs are recorded as you finish them and matched to their chests when you open them at Croesus, by hand or with Auto Croesus. Open your inventory in the hub to switch between Session and All-time, change floor, drag drops to reorder them, or click one to leave it out. /ft profit reset forgets the floor showing.",
+        "In the Dungeon Hub, shows what your runs' Croesus chests were worth, per floor: every drop at live prices, chest costs, Dungeon Chest Keys and Kismet Feathers, the profit, and the profit per hour, over time in runs and over real time with queueing included. Runs are recorded as you finish them and matched to their chests when you open them at Croesus, by hand or with Auto Croesus. Open your inventory in the hub for its controls: Session or All-time, the floor (arrows step through F1 to M7), a reset for the session (click it twice), and a chevron that folds it down to its profit. Drag drops to reorder them, or click one to leave it out. /ft tracker reset forgets the floor showing.",
         ModConfig::isProfitTrackerEnabled,
         ModConfig::setProfitTrackerEnabled,
         listOf(
@@ -1587,8 +1660,7 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
                 ModConfig::getProfitItemsShown,
                 ModConfig::setProfitItemsShown,
             ),
-            ToggleSetting("Background", "A box behind the tracker.", ModConfig::isProfitHudBackgroundEnabled, ModConfig::setProfitHudBackgroundEnabled),
-            ColorSetting("Background Color", "The color of the box behind the tracker.", DEFAULT_HUD_BACKGROUND_COLOR, ModConfig::getProfitHudBackgroundColor, ModConfig::setProfitHudBackgroundColor),
+            ToggleSetting("Background", "The dark rounded card behind the tracker. Off, just its text and controls show, the grey text in white with a shadow.", ModConfig::isProfitHudBackgroundEnabled, ModConfig::setProfitHudBackgroundEnabled),
         ),
     )
 
@@ -1761,6 +1833,7 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
             "Legit hides every feature that's against Hypixel's rules (the ones marked \u26A0) and keeps them all off.\n\nCheat shows them again. Each one keeps its own on/off setting either way."
 
         private const val SPOTIFY_ID_MAX_LENGTH = 64
+        private const val JAM_LINK_MAX_LENGTH = 200
         private const val CHAT_CHANNEL_MAX_LENGTH = 16
         private const val AUTO_PARTY_COMMAND_MAX_LENGTH = 100
         private const val AUTO_PARTY_DESCRIPTION =

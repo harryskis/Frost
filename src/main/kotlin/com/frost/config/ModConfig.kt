@@ -2,6 +2,7 @@ package com.frost.config
 
 import com.frost.dungeon.FunnyMapLayout
 import com.frost.dungeon.MapStyle
+import com.frost.dungeon.SessionInfoRules
 import com.frost.gui.map.NaRoomText
 import com.google.gson.GsonBuilder
 import net.fabricmc.loader.api.FabricLoader
@@ -85,6 +86,10 @@ data class ModConfigData(
     var dungeonContributionsEnabled: Boolean = false,
     var keybindsEnabled: Boolean = false,
     var spotifyLinkEnabled: Boolean = false,
+    // Your Spotify Jam invite link, posted in party chat when someone says "!jam" - see
+    // com.frost.spotify.SpotifyJam.
+    var spotifyJamLink: String? = null,
+    var spotifyJamReplyEnabled: Boolean = true,
     // Pulls the crosshair toward Odin's etherwarp waypoints while sneaking with an Aspect of
     // the Void - see com.frost.dungeon.AimAssist. Strength is a 1-100 percent.
     var aimAssistEnabled: Boolean = false,
@@ -117,6 +122,17 @@ data class ModConfigData(
     // profitFloor is the floor it shows, blank for the last one played; profitTotal shows every run
     // instead of this session's; profitHidden are drops left out of the profit.
     var profitTrackerEnabled: Boolean = true,
+    // Session Info - see com.frost.dungeon.SessionInfo. Placed like the Profit Tracker, by its top left corner.
+    var sessionInfoEnabled: Boolean = false,
+    var sessionInfoX: Int = 4,
+    var sessionInfoY: Int = 60,
+    var sessionInfoScale: Float = 1f,
+    var sessionInfoBackground: Boolean = true,
+    // Its lines by id (see SessionInfoRules.LINES), in the order shown, and the ones turned off.
+    var sessionInfoOrder: List<String> = emptyList(),
+    var sessionInfoHidden: List<String> = emptyList(),
+    var sessionInfoShowHub: List<String>? = null,
+    var sessionInfoShowRuns: List<String>? = null,
     var profitHudX: Int = 4,
     var profitHudY: Int = 40,
     var profitHudScale: Float = 1f,
@@ -379,6 +395,9 @@ data class ModConfigData(
     var instaclearSeconds: Int = DEFAULT_INSTACLEAR_SECONDS,
     var instaclearChatEnabled: Boolean = false,
     // Chat Ping - see com.frost.qol.ChatPing. A sound when someone writes @ and your name in chat.
+    // Math - see com.frost.qol.ChatMath: the answer to a sum typed in chat, and in place of one on a sign.
+    var mathEnabled: Boolean = true,
+    var mathSignsEnabled: Boolean = true,
     var chatPingEnabled: Boolean = false,
     var chatPingSound: String = DEFAULT_CHAT_PING_SOUND,
     var chatPingSoundVolume: Int = DEFAULT_SOUND_PERCENT,
@@ -642,6 +661,19 @@ object ModConfig {
     fun setSpotifyLinkEnabled(enabled: Boolean) {
         val config = get()
         config.spotifyLinkEnabled = enabled
+        save(config)
+    }
+
+    fun setSpotifyJamLink(link: String?) {
+        val config = get()
+        config.spotifyJamLink = link
+        save(config)
+    }
+
+    fun isSpotifyJamReplyEnabled(): Boolean = get().spotifyJamReplyEnabled
+    fun setSpotifyJamReplyEnabled(enabled: Boolean) {
+        val config = get()
+        config.spotifyJamReplyEnabled = enabled
         save(config)
     }
 
@@ -1098,6 +1130,11 @@ object ModConfig {
     fun getInstaclearSeconds(): Int = get().instaclearSeconds.coerceIn(MIN_KEY_NOTIFICATION_SECONDS, MAX_KEY_NOTIFICATION_SECONDS)
     fun setInstaclearSeconds(seconds: Int) = update { it.instaclearSeconds = seconds }
 
+    fun isMathEnabled(): Boolean = get().mathEnabled
+    fun setMathEnabled(enabled: Boolean) = update { it.mathEnabled = enabled }
+    fun isMathSignsEnabled(): Boolean = get().mathSignsEnabled
+    fun setMathSignsEnabled(enabled: Boolean) = update { it.mathSignsEnabled = enabled }
+
     fun isChatPingEnabled(): Boolean = get().chatPingEnabled
     fun setChatPingEnabled(enabled: Boolean) = update { it.chatPingEnabled = enabled }
     fun getChatPingSound(): String = get().chatPingSound.ifBlank { DEFAULT_CHAT_PING_SOUND }
@@ -1352,6 +1389,32 @@ object ModConfig {
 
     fun getCroesusHudScale(): Float = get().croesusHudScale.coerceIn(MIN_HUD_SCALE, MAX_HUD_SCALE)
     fun setCroesusHudScale(scale: Float) = update { it.croesusHudScale = scale }
+
+    fun isSessionInfoEnabled(): Boolean = get().sessionInfoEnabled
+    fun setSessionInfoEnabled(enabled: Boolean) = update { it.sessionInfoEnabled = enabled }
+    fun getSessionInfoX(): Int = get().sessionInfoX
+    fun getSessionInfoY(): Int = get().sessionInfoY
+    fun getSessionInfoScale(): Float = get().sessionInfoScale.coerceIn(MIN_HUD_SCALE, MAX_HUD_SCALE)
+    fun setSessionInfoPlacement(x: Int, y: Int, scale: Float) = update {
+        it.sessionInfoX = x
+        it.sessionInfoY = y
+        it.sessionInfoScale = scale
+    }
+    fun isSessionInfoBackgroundEnabled(): Boolean = get().sessionInfoBackground
+    fun setSessionInfoBackgroundEnabled(enabled: Boolean) = update { it.sessionInfoBackground = enabled }
+    fun getSessionInfoOrder(): List<String> = get().sessionInfoOrder.orEmpty()
+    fun setSessionInfoOrder(order: List<String>) = update { it.sessionInfoOrder = order.toList() }
+    fun getSessionInfoHidden(): Set<String> = get().sessionInfoHidden.orEmpty().toSet()
+    fun setSessionInfoLineShown(id: String, shown: Boolean) = update {
+        val hidden = it.sessionInfoHidden.orEmpty().toMutableSet()
+        if (shown) hidden -= id else hidden += id
+        it.sessionInfoHidden = hidden.toList()
+    }
+
+    fun getSessionInfoShowHub(): Set<String> = (get().sessionInfoShowHub ?: SessionInfoRules.DEFAULT_SHOW).toSet()
+    fun setSessionInfoShowHub(chosen: Set<String>) = update { it.sessionInfoShowHub = chosen.toList() }
+    fun getSessionInfoShowRuns(): Set<String> = (get().sessionInfoShowRuns ?: SessionInfoRules.DEFAULT_SHOW).toSet()
+    fun setSessionInfoShowRuns(chosen: Set<String>) = update { it.sessionInfoShowRuns = chosen.toList() }
 
     fun isProfitTrackerEnabled(): Boolean = get().profitTrackerEnabled
     fun setProfitTrackerEnabled(enabled: Boolean) = update { it.profitTrackerEnabled = enabled }

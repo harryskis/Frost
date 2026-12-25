@@ -83,10 +83,10 @@ object PartyFinderWarnRules {
         return total
     }
 
-    /** How many times the player's finished normal-mode [floor] (0 for the Entrance), from their
-     * profile's `dungeons.dungeon_types.catacombs.tier_completions`. Never having run it is 0. */
-    fun floorCompletions(member: JsonObject, floor: Int): Int = runCatching {
-        member.getAsJsonObject("dungeons")?.getAsJsonObject("dungeon_types")?.getAsJsonObject("catacombs")
+    /** How many times the player's finished [floor] (0 for the Entrance), normal or [master], from their
+     * profile's `dungeons.dungeon_types.catacombs` (or `master_catacombs`) `.tier_completions`. Never having run it is 0. */
+    fun floorCompletions(member: JsonObject, floor: Int, master: Boolean = false): Int = runCatching {
+        member.getAsJsonObject("dungeons")?.getAsJsonObject("dungeon_types")?.getAsJsonObject(if (master) "master_catacombs" else "catacombs")
             ?.getAsJsonObject("tier_completions")?.get(floor.toString())
             ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asDouble?.toInt()
     }.getOrNull() ?: 0

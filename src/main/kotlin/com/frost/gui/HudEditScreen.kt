@@ -10,6 +10,7 @@ import com.frost.dungeon.Croesus
 import com.frost.parsing.DungeonKey
 import com.frost.dungeon.FunnyMap
 import com.frost.dungeon.ProfitTracker
+import com.frost.dungeon.SessionInfo
 import com.frost.dungeon.FunnyMapLayout
 import com.frost.dungeon.KeyPickup
 import com.frost.qol.ChatRegex
@@ -50,6 +51,7 @@ class HudEditScreen(private val parent: Screen?) : Screen(Component.literal("Fro
         if (ModConfig.isTotalSecretsEnabled()) add(MapInfoElement(map))
         if (ModConfig.isCroesusEnabled() && ModConfig.isCroesusHudEnabled()) add(CroesusElement())
         if (ModConfig.isProfitTrackerEnabled()) add(ProfitElement())
+        if (ModConfig.isSessionInfoEnabled()) add(SessionElement())
         if (ModConfig.isBloodTimerEnabled()) {
             add(
                 TextElement(
@@ -330,6 +332,21 @@ class HudEditScreen(private val parent: Screen?) : Screen(Component.literal("Fro
         override fun draw(context: GuiGraphicsExtractor) = ProfitTracker.drawAt(context, x, y, scale)
 
         override fun save() = ModConfig.setProfitHudPlacement(x, y, scale)
+    }
+
+    private inner class SessionElement : PixelElement("Session Info", ModConfig.getSessionInfoX(), ModConfig.getSessionInfoY(), ModConfig.getSessionInfoScale()) {
+        override val width get() = SessionInfo.hudSize(scale).first.toDouble()
+        override val height get() = SessionInfo.hudSize(scale).second.toDouble()
+
+        override fun clamp() {
+            val (clampedX, clampedY) = SessionInfo.clampHud(x, y, scale)
+            x = clampedX
+            y = clampedY
+        }
+
+        override fun draw(context: GuiGraphicsExtractor) = SessionInfo.drawAt(context, x, y, scale)
+
+        override fun save() = ModConfig.setSessionInfoPlacement(x, y, scale)
     }
 
     /** A [TextAlerts] text: placed by its center as a fraction of the screen, at a size in percent. */

@@ -24,6 +24,8 @@ object ProfitTrackerRules {
         val endedAt: Long,
         val chests: MutableList<OpenedChest> = mutableListOf(),
         var kismets: Int = 0,
+        // Croesus says its chests were opened, but not with Frost watching, so what was in them is unknown.
+        var openedElsewhere: Boolean = false,
     ) {
         val looted: Boolean get() = chests.isNotEmpty()
     }
@@ -126,6 +128,21 @@ object ProfitTrackerRules {
         }
     }
 
+    /**
+     * The recorded runs no longer waiting at Croesus, though Frost saw none of their chests opened: ones
+     * Croesus, listing [shown], says have had a chest opened - and once [shown] is every run it has
+     * ([complete]), any it doesn't list as still to open.
+     */
+    fun openedElsewhere(runs: List<TrackedRun>, shown: List<CroesusRun?>, now: Long, complete: Boolean = false): List<TrackedRun> {
+        val pairs = shown.zip(assign(runs, shown, now))
+        val unaccounted = runs.filter { !it.looted && !it.openedElsewhere }
+        if (complete) {
+            val waiting = pairs.mapNotNullTo(HashSet()) { (croesus, run) -> run?.takeIf { croesus?.openedChest == null } }
+            return unaccounted.filter { it !in waiting }
+        }
+        return pairs.mapNotNull { (croesus, run) -> run?.takeIf { croesus?.openedChest != null && it in unaccounted } }
+    }
+
     /** One drop's total across the runs: how many, and what they're worth (null if any can't be priced). */
     data class ItemTotal(val name: String, val formatted: String, val amount: Long, val value: Long?)
 
@@ -203,7 +220,7 @@ object ProfitTrackerRules {
         val runMillis = looted.sumOf { (it.endedAt - it.startedAt).coerceAtLeast(0) }
         val realMillis = looted.sumOf { run -> (run.endedAt - run.enteredAt).coerceAtLeast(0) + (downtimes[run.id] ?: usualDowntime) }
         return Summary(
-            items, chestCost, keys, keyCost, kismets, kismetCost, looted.size, runs.size - looted.size,
+            items, chestCost, keys, keyCost, kismets, kismetCost, looted.size, runs.count { !it.looted && !it.openedElsewhere },
             value - chestCost - keyCost - kismetCost, runMillis, realMillis,
         )
     }
