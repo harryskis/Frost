@@ -79,7 +79,7 @@ object LeapMenu {
         else -> UNKNOWN_CLASS
     }
 
-    /** The teammates' heads in the real menu, placed in the grid's four corners - or, with Blood
+    /** The teammates' heads in the real menu, placed in the grid's four corners - by /ft leaporder if it's set - or, with Blood
      * Rush Helper, the doorman in the middle and the rest around them. */
     private fun layout(screen: AbstractContainerScreen<*>): Layout {
         val menu = screen.menu
@@ -93,8 +93,10 @@ object LeapMenu {
         val ownClass = self?.let(::classOf) ?: FunnyMap.ownClass()
         val sort = LeapMenuRules.Sort.entries.getOrElse(ModConfig.getLeapMenuSort()) { LeapMenuRules.Sort.CLASS }
         val arranged = LeapMenuRules.arrange(heads.map { it.teammate }, sort, ownClass)
-        val withDoorman = if (isHelperActive(ownClass)) LeapMenuRules.withDoorman(arranged, ModConfig.getBloodRushDoorman()) else null
-        val spots = withDoorman ?: arranged
+        // /ft leaporder overrides it all, Blood Rush Helper included.
+        val order = ModConfig.getLeapOrder()
+        val withDoorman = if (order.isEmpty() && isHelperActive(ownClass)) LeapMenuRules.withDoorman(arranged, ModConfig.getBloodRushDoorman()) else null
+        val spots = withDoorman ?: if (order.isNotEmpty()) LeapMenuRules.withOrder(arranged, order) else arranged
         return Layout(spots.map { teammate -> teammate?.let { heads.firstOrNull { head -> head.teammate == it } } }, withDoorman != null)
     }
 

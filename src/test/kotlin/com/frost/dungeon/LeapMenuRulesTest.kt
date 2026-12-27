@@ -70,4 +70,33 @@ class LeapMenuRulesTest {
     fun `fewer than four fill from the top-left`() {
         assertEquals(listOf(archer, tank, null, null), LeapMenuRules.arrange(listOf(tank, archer), Sort.CLASS, null))
     }
+
+    @Test
+    fun `leap order puts the named players in the corners in turn`() {
+        val arranged = LeapMenuRules.arrange(party, Sort.CLASS, "Mage")
+        assertEquals(listOf(healer, tank, berserk, archer), LeapMenuRules.withOrder(arranged, listOf("alex", "ZED", "Bob", "steve")))
+        // Only two named: everyone else fills the last two corners in the usual order (Archer, then Berserk).
+        assertEquals(listOf(tank, healer, archer, berserk), LeapMenuRules.withOrder(arranged, listOf("Zed", "Alex")))
+    }
+
+    @Test
+    fun `a named player who isn't in the menu leaves their corner for someone left over`() {
+        val arranged = LeapMenuRules.arrange(listOf(tank, archer, healer), Sort.CLASS, "Mage")
+        // Bob's dead: his corner stays free until the unnamed corners are used up.
+        assertEquals(listOf(null, healer, archer, tank), LeapMenuRules.withOrder(arranged, listOf("Bob", "Alex")))
+        assertEquals(listOf(tank, null, archer, healer), LeapMenuRules.withOrder(arranged, listOf("Zed", "Bob", "Steve", "Alex")))
+        val four = LeapMenuRules.arrange(listOf(tank, archer, healer, berserk), Sort.CLASS, "Mage")
+        // Someone not named, with every corner named: they take the absent player's corner.
+        assertEquals(listOf(tank, archer, berserk, healer), LeapMenuRules.withOrder(four, listOf("Zed", "Steve", "Ghost", "Alex")))
+    }
+
+    @Test
+    fun `leap order names are read off the command`() {
+        assertEquals(listOf("Steve", "Alex"), LeapMenuRules.parseOrder("Steve Alex"))
+        assertEquals(listOf("Steve", "Alex", "Bob", "Zed"), LeapMenuRules.parseOrder(" Steve, Alex  Bob,Zed "))
+        assertNull(LeapMenuRules.parseOrder(""))
+        assertNull(LeapMenuRules.parseOrder("A B C D E"))
+        assertNull(LeapMenuRules.parseOrder("Steve steve"))
+        assertNull(LeapMenuRules.parseOrder("Steve Al-ex"))
+    }
 }

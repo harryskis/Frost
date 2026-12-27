@@ -57,6 +57,38 @@ object LeapMenuRules {
 
     private fun pad(teammates: List<Teammate>): List<Teammate?> = (teammates + List(CORNERS) { null }).take(CORNERS)
 
+    private val NAME = Regex("\\w{1,16}")
+
+    /** The names typed after `/ft leaporder`, up to [CORNERS] Minecraft names split by spaces or
+     * commas; null if there are none, too many, or one isn't a name. */
+    fun parseOrder(text: String): List<String>? {
+        val names = text.split(' ', ',').filter { it.isNotBlank() }
+        if (names.isEmpty() || names.size > CORNERS || !names.all(NAME::matches)) return null
+        if (names.map { it.lowercase() }.toSet().size != names.size) return null
+        return names
+    }
+
+    /**
+     * `/ft leaporder`'s forced layout: [order]'s names go in the corners in turn - top left, top
+     * right, bottom left, bottom right - whatever the sorting says, matched without caring about
+     * case. Anyone in the menu who isn't named fills the corners left over, in [arranged]'s order:
+     * first the corners nobody was named for, then those of named players who aren't in the menu
+     * (dead, or not in this run).
+     */
+    fun withOrder(arranged: List<Teammate?>, order: List<String>): List<Teammate?> {
+        val present = arranged.filterNotNull()
+        val corners = MutableList(CORNERS) { index ->
+            order.getOrNull(index)?.let { name -> present.firstOrNull { it.name.equals(name, ignoreCase = true) } }
+        }
+        val left = present.filter { it !in corners }.toMutableList()
+        val unnamed = (0 until CORNERS).filter { it >= order.size }
+        val absent = (0 until CORNERS).filter { it < order.size && corners[it] == null }
+        for (index in unnamed + absent) {
+            if (corners[index] == null) corners[index] = left.removeFirstOrNull()
+        }
+        return corners
+    }
+
     /** Where the doorman goes in Blood Rush Helper's layout: the middle, under the cursor. */
     const val DOORMAN_SPOT = 2
 

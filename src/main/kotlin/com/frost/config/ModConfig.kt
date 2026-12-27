@@ -267,6 +267,8 @@ data class ModConfigData(
     var bloodRushHelper: Boolean = false,
     var bloodRushDoorman: String = DEFAULT_DOORMAN,
     var bloodRushDoorHighlight: Boolean = true,
+    // /ft leaporder: names forced into the leap menu's corners, in order. Null or empty for the usual layout.
+    var leapOrder: List<String>? = null,
     var bloodRushDoorColor: Int = DEFAULT_DOORMAN_READY_COLOR,
     // A box through walls around the fairy room's way out - also com.frost.dungeon.DungeonEsp.
     // Dungeon Map room colors chosen in the menu, by room type. A type that's missing uses its Map Style's own.
@@ -796,6 +798,9 @@ object ModConfig {
     /** The doorman's class - Healer if what's saved isn't one of the five. */
     fun getBloodRushDoorman(): String = com.frost.party.PartyClassRules.CLASSES.firstOrNull { it.equals(get().bloodRushDoorman.trim(), ignoreCase = true) } ?: DEFAULT_DOORMAN
     fun setBloodRushDoorman(text: String) = update { it.bloodRushDoorman = text.trim() }
+    /** /ft leaporder's names, in corner order: empty when it isn't set. */
+    fun getLeapOrder(): List<String> = get().leapOrder.orEmpty()
+    fun setLeapOrder(names: List<String>) = update { it.leapOrder = names.ifEmpty { null } }
     fun isBloodRushDoorHighlightEnabled(): Boolean = get().bloodRushDoorHighlight
     fun setBloodRushDoorHighlightEnabled(enabled: Boolean) = update { it.bloodRushDoorHighlight = enabled }
     fun getBloodRushDoorColor(): Int = get().bloodRushDoorColor

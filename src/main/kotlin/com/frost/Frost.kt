@@ -27,6 +27,7 @@ import com.frost.dungeon.NoammBridge
 import com.frost.party.PartyFinderWarn
 import com.frost.update.AutoUpdater
 import com.frost.dungeon.LeapFix
+import com.frost.dungeon.LeapMenuRules
 import com.frost.dungeon.MapDebug
 import com.frost.dungeon.SessionInfo
 import com.frost.dungeon.M5AutoUlt
@@ -514,6 +515,41 @@ object Frost : ClientModInitializer {
                             localMessage("§7Recording the dungeon map's heads for 10 seconds - stay in the run while a head is spinning.")
                             1
                         },
+                    ),
+            )
+            .then(
+                ClientCommands.literal("leaporder")
+                    .executes {
+                        val order = ModConfig.getLeapOrder()
+                        localMessage(
+                            if (order.isEmpty()) "§7No leap order set. Usage: /ft leaporder <name1> [name2] [name3] [name4] - top left, top right, bottom left, bottom right."
+                            else "§7Leap order: §f${order.joinToString("§7, §f")}§7. /ft leaporder clear goes back to the usual layout.",
+                        )
+                        1
+                    }
+                    .then(
+                        ClientCommands.argument("names", StringArgumentType.greedyString())
+                            .suggests { ctx, builder ->
+                                // Suggests names from the tab list for the word being typed.
+                                val offset = builder.remaining.lastIndexOf(' ') + 1
+                                SharedSuggestionProvider.suggest(ctx.source.onlinePlayerNames + "clear", builder.createOffset(builder.start + offset))
+                            }
+                            .executes { ctx ->
+                                val text = StringArgumentType.getString(ctx, "names")
+                                if (text.trim().equals("clear", ignoreCase = true)) {
+                                    ModConfig.setLeapOrder(emptyList())
+                                    localMessage("§7Leap order cleared - the leap menu is back to its usual layout.")
+                                    return@executes 1
+                                }
+                                val names = LeapMenuRules.parseOrder(text)
+                                if (names == null) {
+                                    localMessage("§cGive 1 to 4 different player names, like /ft leaporder Steve Alex.")
+                                    return@executes 0
+                                }
+                                ModConfig.setLeapOrder(names)
+                                localMessage("§7Leap order set: §f${names.joinToString("§7, §f")}§7 (top left, top right, bottom left, bottom right). Anyone else fills the corners left over.")
+                                1
+                            },
                     ),
             )
             .then(

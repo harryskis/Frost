@@ -154,7 +154,7 @@ Each alert's message, color, position, size, duration and sound can be changed, 
 ### In the run
 
 - **Aim Assist**: a light, adjustable pull toward Odin's etherwarp waypoints. It only works while you're sneaking with an Aspect of the Void, and needs Odin's Dungeon Waypoints turned on.
-- **Leap Menu**: shows the Spirit Leap and Infinileap menus as a 2x2 grid of your teammates, like NoammAddons'. Click one, or press 1 to 4, to leap to them.
+- **Leap Menu**: shows the Spirit Leap and Infinileap menus as a 2x2 grid of your teammates, like NoammAddons'. Click one, or press 1 to 4, to leap to them. `/ft leaporder Steve Alex` forces who goes where (see Commands).
   - **Fix Class Bug** (off by default): Frost remembers everyone's class for your party, so when Hypixel swaps classes around before a run, nobody moves. A class only changes when that player picks a new one ("Steve selected the Mage Class!"). When someone leaves, whoever joins next takes their class. Off, it goes by the tab list's classes like a normal leap menu.
   - **Leap Order**: A-Z Class (the default), A-Z Name, Odin Sorting or No Sorting. Also **Menu Scale**, **Leap Keybinds** and **Announce Leap**.
   - `/ft classes` lists the classes it remembers. `/ft class <name> <class>` fixes one, and `/ft class reset` forgets them all.
@@ -297,6 +297,7 @@ Every command works as `/frost` or, for short, `/ft`.
 | `/frost spotify clientid \| login \| status` | Sets up Spotify. |
 | `/frost spotify next \| previous \| playpause` | Controls playback. |
 | `/frost pb <player> <floor> [comp]` | Shows a player's S+ personal best on a floor (`f7`, `m5`…), or their fastest completion with `comp`. |
+| `/frost leaporder <name1> [name2] [name3] [name4]` | Forces those players into the leap menu's corners in that order: top left, top right, bottom left, bottom right, over the sorting and Blood Rush Helper. Anyone not named fills the corners left over. `/ft leaporder` shows it, `/ft leaporder clear` removes it. Press Tab for names. |
 | `/frost rpb <room>` | Shows your Room PB for a room, like `/ft rpb Catwalk`. Press Tab for the room names. |
 
 ## Building from source
