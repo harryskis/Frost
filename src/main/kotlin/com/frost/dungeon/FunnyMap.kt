@@ -94,11 +94,24 @@ object FunnyMap {
     // The opened rooms' sides the in-game map shows no door on, from its latest read.
     private var mapWalls: Set<MapGap> = emptySet()
 
-    /** The fairy room's unopened ways out, for Fairy Door ESP. */
+    /** The fairy room's unopened ways out, for Door ESP. */
     var fairyExitDoors: List<MapGap> = emptyList()
         private set
 
-    // The fairy room and the room before it, for Fairy Door ESP's Only Near Fairy.
+    /** The fairy room's way in, open from the start, for Door ESP - null until it can be told, and
+     * once you've been in the fairy room, as it's no use after that. */
+    var fairyEntranceDoor: MapGap? = null
+        private set
+
+    /** Every wither door known about that's still shut, for Door ESP: the one out of the room you're
+     * in first, then on along the wither door chain (see [FunnyMapLayout.witherDoorsAhead]). */
+    var closedWitherDoors: List<MapGap> = emptyList()
+        private set
+
+    // Whether you've stood in the fairy room this run.
+    private var fairyVisited = false
+
+    // The fairy room and the room before it, for Door ESP's Only Near Fairy.
     private var fairyApproach: Set<GridPos> = emptySet()
 
     /** Whether you're in the fairy room or the room you reach it from. */
@@ -317,6 +330,9 @@ object FunnyMap {
             bloodKeyPickedUp = false
             princeKilled = false
             fairyExitDoors = emptyList()
+            fairyEntranceDoor = null
+            closedWitherDoors = emptyList()
+            fairyVisited = false
             fairyApproach = emptySet()
             loadedGaps.clear()
             joinedGaps.clear()
@@ -331,7 +347,7 @@ object FunnyMap {
             starMobs.clear()
         }
         if (level == null || !inCatacombs) return
-        // Fairy Door ESP and Map Cycle Helper read the same layout, so the scan has to run for
+        // Door ESP and Map Cycle Helper read the same layout, so the scan has to run for
         // either of those alone too.
         val mapEnabled = ModConfig.isFunnyMapEnabled()
         if (mapEnabled) updateStarMobs(level, client)
@@ -399,6 +415,11 @@ object FunnyMap {
         layoutRooms = FunnyMapLayout.withInferredTiles(sharedRooms + completedLs, joinedGaps, unknownGaps)
         bloodRush = FunnyMapLayout.bloodRushPath(layoutRooms, doors, unknownGaps)
         fairyExitDoors = FunnyMapLayout.fairyExitDoors(layoutRooms, doors).filter { isWitherDoorClosed(level, it) }
+        Minecraft.getInstance().player?.let { player -> if (layoutRooms[tileAt(player.x, player.z)]?.type == "FAIRY") fairyVisited = true }
+        fairyEntranceDoor = if (fairyVisited) null else FunnyMapLayout.fairyEntranceDoor(layoutRooms, doors)
+        val closedWither = doors.filter { (gap, kind) -> kind == DoorKind.WITHER && isWitherDoorClosed(level, gap) }.keys.toList()
+        val here = Minecraft.getInstance().player?.let { tileAt(it.x, it.z) }
+        closedWitherDoors = FunnyMapLayout.witherDoorsAhead(layoutRooms, doors, closedWither, here)
         fairyApproach = FunnyMapLayout.fairyApproachTiles(layoutRooms, doors)
         if (isBloodRushAlertActive() && !bloodDoorOpened) {
             BloodRushAlert.update(layoutRooms, doors, unknownGaps)

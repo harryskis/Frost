@@ -1,6 +1,7 @@
 package com.frost.dungeon
 
 import com.frost.config.ModConfig
+import com.frost.config.MAX_DOOR_ESP_COUNT
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents
 import net.minecraft.client.Minecraft
@@ -14,8 +15,9 @@ import net.minecraft.world.entity.player.Player
 import net.minecraft.world.phys.AABB
 
 /**
- * The boxes drawn through walls: Star Mob ESP around starred mobs, and Fairy Door ESP around the
- * fairy room's way out. Mobs are found once a tick, the same way Odin does it - the star is only
+ * The boxes drawn through walls: Star Mob ESP around starred mobs, and Door ESP around wither
+ * doors and the fairy room's ways in and out (the way in is open, just air, so the box is all
+ * that shows it). Mobs are found once a tick, the same way Odin does it - the star is only
  * in the floating name, which is its own armor stand, so the mob is whatever's just below that.
  * The drawing happens every frame, so the boxes glide with the mobs instead of stepping.
  */
@@ -56,8 +58,7 @@ object DungeonEsp {
     private fun onFrame() {
         val client = Minecraft.getInstance()
         if (client.level == null || !FunnyMap.inCatacombs) return
-        val showDoors = ModConfig.isFairyDoorEspEnabled() && (!ModConfig.isFairyDoorEspNearOnly() || FunnyMap.isNearFairy())
-        val doors = if (showDoors) FunnyMap.fairyExitDoors else emptyList()
+        val doors = doorsToShow()
         if (starMobs.isEmpty() && doors.isEmpty()) return
         val partialTick = client.deltaTracker.getGameTimeDeltaPartialTick(false)
         val color = ModConfig.getStarMobEspColor()
@@ -68,19 +69,41 @@ object DungeonEsp {
         } else {
             GizmoStyle.stroke(color, STROKE_WIDTH)
         }
-        val doorWidth = ModConfig.getFairyDoorEspWidth().toFloat()
-        val doorStyle = if (ModConfig.isFairyDoorEspFilled()) {
-            GizmoStyle.strokeAndFill(ModConfig.getFairyDoorEspOutlineColor(), doorWidth, ModConfig.getFairyDoorEspFillColor())
-        } else {
-            GizmoStyle.stroke(ModConfig.getFairyDoorEspOutlineColor(), doorWidth)
-        }
         // See AimAssist for why this is explicitly scoped to the renderer's per-frame collector.
         client.levelRenderer.collectPerFrameRenderThreadGizmos().use {
             for (mob in starMobs) {
                 if (mob.isAlive) Gizmos.cuboid(smoothedBox(mob, partialTick), mobStyle).setAlwaysOnTop()
             }
-            for (door in doors) Gizmos.cuboid(doorBox(door), doorStyle).setAlwaysOnTop()
+            for ((door, style) in doors) Gizmos.cuboid(doorBox(door), style).setAlwaysOnTop()
         }
+    }
+
+    private fun doorStyle(filled: Boolean, width: Int, outline: Int, fill: Int): GizmoStyle =
+        if (filled) GizmoStyle.strokeAndFill(outline, width.toFloat(), fill) else GizmoStyle.stroke(outline, width.toFloat())
+
+    /**
+     * Door ESP's doors, each in its own look: shut wither doors, as many as Doors Shown says from the
+     * one out of your room on, and the fairy room's way in and way out - those two only near fairy
+     * if Only Near Fairy is on - each as its toggle says.
+     * The way out is a wither door too, and shows as the way out when that's on.
+     */
+    private fun doorsToShow(): Map<MapGap, GizmoStyle> {
+        if (!ModConfig.isFairyDoorEspEnabled()) return emptyMap()
+        val nearFairy = !ModConfig.isFairyDoorEspNearOnly() || FunnyMap.isNearFairy()
+        val doors = LinkedHashMap<MapGap, GizmoStyle>()
+        if (ModConfig.isDoorEspWither() && FunnyMap.closedWitherDoors.isNotEmpty()) {
+            val style = doorStyle(ModConfig.isDoorEspWitherFilled(), ModConfig.getDoorEspWitherWidth(), ModConfig.getDoorEspWitherOutlineColor(), ModConfig.getDoorEspWitherFillColor())
+            for (door in FunnyMap.closedWitherDoors.take(ModConfig.getDoorEspWitherCount().let { if (it >= MAX_DOOR_ESP_COUNT) Int.MAX_VALUE else it })) doors[door] = style
+        }
+        if (nearFairy && ModConfig.isDoorEspFairyExit() && FunnyMap.fairyExitDoors.isNotEmpty()) {
+            val style = doorStyle(ModConfig.isFairyDoorEspFilled(), ModConfig.getFairyDoorEspWidth(), ModConfig.getFairyDoorEspOutlineColor(), ModConfig.getFairyDoorEspFillColor())
+            for (door in FunnyMap.fairyExitDoors) doors[door] = style
+        }
+        val entrance = FunnyMap.fairyEntranceDoor
+        if (nearFairy && ModConfig.isDoorEspFairyEnter() && entrance != null) {
+            doors[entrance] = doorStyle(ModConfig.isDoorEspEnterFilled(), ModConfig.getDoorEspEnterWidth(), ModConfig.getDoorEspEnterOutlineColor(), ModConfig.getDoorEspEnterFillColor())
+        }
+        return doors
     }
 
     private fun smoothedBox(entity: Entity, partialTick: Float): AABB {

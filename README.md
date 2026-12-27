@@ -155,15 +155,16 @@ Each alert's message, color, position, size, duration and sound can be changed, 
 
 - **Aim Assist**: a light, adjustable pull toward Odin's etherwarp waypoints. It only works while you're sneaking with an Aspect of the Void, and needs Odin's Dungeon Waypoints turned on.
 - **Leap Menu**: shows the Spirit Leap and Infinileap menus as a 2x2 grid of your teammates, like NoammAddons'. Click one, or press 1 to 4, to leap to them. `/ft leaporder Steve Alex` forces who goes where (see Commands).
+  - **Leap Mode**: click it to cycle **Normal** (the menu as it is) > **Easy** > **Auto** > Normal. **Auto** (Cheat mode; in Legit mode it skips to Normal): the moment chat says someone opened a wither door, uses the Spirit Leap or Infinileap in your hotbar and leaps to them, then goes back to what you were holding.
   - **Fix Class Bug** (off by default): Frost remembers everyone's class for your party, so when Hypixel swaps classes around before a run, nobody moves. A class only changes when that player picks a new one ("Steve selected the Mage Class!"). When someone leaves, whoever joins next takes their class. Off, it goes by the tab list's classes like a normal leap menu.
   - **Leap Order**: A-Z Class (the default), A-Z Name, Odin Sorting or No Sorting. Also **Menu Scale**, **Leap Keybinds** and **Announce Leap**.
   - `/ft classes` lists the classes it remembers. `/ft class <name> <class>` fixes one, and `/ft class reset` forgets them all.
-  - **Blood Rush Helper** (off by default): while you're Mage or Archer, puts the **Doorman** (a class picked from a list, Healer by default) right in the middle of the menu, under your cursor as it opens, so leaping to them takes no mouse movement. Everyone else goes two above and one below, and it goes back to the usual grid as soon as the blood key is picked up. **Light Up at Door** lights their box up (lime green by default) once they're right next to a wither door that's still shut.
+  - **Easy** mode (its **Doorman** dropdown, which only shows in Easy mode, picks the class): while you're Mage or Archer, puts the **Doorman** (a class picked from a list, Healer by default) right in the middle of the menu, under your cursor as it opens, so leaping to them takes no mouse movement. Everyone else goes two above and one below, and it goes back to the usual grid as soon as the blood key is picked up.
+  - **Light Up at Door** (on by default, every Leap Mode): lights a teammate's box up (lime green by default) once they're right next to a wither door that's still shut, so you know to leap. **Light Up Color** sets the color.
   - **Leap Fix** (Cheat mode): after a spirit leap, turns you to face where the player you leaped to was looking. Port of RSM's Rotate Fix. It works from Hypixel's own leap menu too.
-  - **Auto Leap** (Cheat mode): the moment chat says someone opened a wither door, uses the Spirit Leap or Infinileap in your hotbar and leaps to them, then goes back to what you were holding.
 - **Glass Doors**: makes the entrance door (and optionally wither doors) see-through on your screen. They still block you and open normally.
 - **Star Mob ESP**: highlights starred mobs through walls, as an outline or a filled box, in your chosen color.
-- **Fairy Door ESP**: highlights the wither door out of the fairy room through walls. Choose **Outline** or **Filled Outline**, the **Outline Width**, and the **Outline Color** and **Fill Color**. **Only Near Fairy**, on by default, shows it only while you're in the fairy room or the room before it.
+- **Door ESP**: highlights doors through walls. Each kind has its own dropdown, with **Show** and its own **Mode** (**Outline** or **Filled Outline**), **Outline Width**, **Outline Color** and **Fill Color**: **Wither Doors** (wither doors still shut; off by default, white; **Doors Shown** picks how many, from 1, just the one out of the room you're in, on along the route, up to 10 for all of them), **Enter Fairy Door** (the way into the fairy room, which is open from the start, just air, so the box is all that shows it; it goes once you've been in the fairy room; pink) and **Exit Fairy Door** (the wither door out of the fairy room; pink). **Only Near Fairy**, on by default, shows the fairy doors only while you're in the fairy room or the room before it.
 - **M5 Auto Ult**: as Healer or Tank, uses your ultimate about 10 seconds into the M5 boss.
 
 ### Party
@@ -297,7 +298,7 @@ Every command works as `/frost` or, for short, `/ft`.
 | `/frost spotify clientid \| login \| status` | Sets up Spotify. |
 | `/frost spotify next \| previous \| playpause` | Controls playback. |
 | `/frost pb <player> <floor> [comp]` | Shows a player's S+ personal best on a floor (`f7`, `m5`…), or their fastest completion with `comp`. |
-| `/frost leaporder <name1> [name2] [name3] [name4]` | Forces those players into the leap menu's corners in that order: top left, top right, bottom left, bottom right, over the sorting and Blood Rush Helper. Anyone not named fills the corners left over. `/ft leaporder` shows it, `/ft leaporder clear` removes it. Press Tab for names. |
+| `/frost leaporder <name1> [name2] [name3] [name4]` | Forces those players into the leap menu's corners in that order: top left, top right, bottom left, bottom right, over the sorting and Easy mode. Anyone not named fills the corners left over. `/ft leaporder` shows it, `/ft leaporder clear` removes it. Press Tab for names. |
 | `/frost rpb <room>` | Shows your Room PB for a room, like `/ft rpb Catwalk`. Press Tab for the room names. |
 
 ## Building from source

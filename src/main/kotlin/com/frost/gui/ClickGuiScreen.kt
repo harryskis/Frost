@@ -32,6 +32,11 @@ import com.frost.config.DEFAULT_STAR_MOB_ESP_COLOR
 import com.frost.config.MAX_KISMET_KEEP_ABOVE
 import com.frost.config.DEFAULT_FAIRY_DOOR_FILL_COLOR
 import com.frost.config.DEFAULT_FAIRY_DOOR_OUTLINE_COLOR
+import com.frost.config.DEFAULT_WITHER_DOOR_FILL_COLOR
+import com.frost.config.DEFAULT_WITHER_DOOR_OUTLINE_COLOR
+import com.frost.config.LEAP_MODE_EASY
+import com.frost.config.MAX_DOOR_ESP_COUNT
+import com.frost.config.MIN_DOOR_ESP_COUNT
 import com.frost.config.MAX_ESP_WIDTH
 import com.frost.config.MIN_ESP_WIDTH
 import com.frost.config.MAX_AIM_ASSIST_STRENGTH
@@ -1392,6 +1397,8 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
         ModConfig::isLeapMenuEnabled,
         ModConfig::setLeapMenuEnabled,
         listOf(
+            // No tooltip: it says what it is. Auto is a cheat, so in Legit mode Easy cycles on to Normal.
+            ChoiceSetting("Leap Mode", "", listOf("Normal", "Easy", "Auto"), ModConfig::getLeapMode, ModConfig::setLeapMode),
             SelectorSetting(
                 "Leap Order",
                 "Where everyone goes. A-Z Class: by class, then name. A-Z Name: by name. Odin Sorting: each class has its own corner, set by your own class, like Odin. No Sorting: the order Hypixel has them in.",
@@ -1406,40 +1413,28 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
                 ModConfig::setLeapMenuClassFixEnabled,
             ),
             SliderSetting("Menu Scale", "How big the leap menu is.", MIN_LEAP_MENU_SCALE, MAX_LEAP_MENU_SCALE, "%", ModConfig::getLeapMenuScale, ModConfig::setLeapMenuScale),
-            ToggleSetting("Leap Keybinds", "Press 1, 2, 3 or 4 to leap to the player in that spot: top left, top right, bottom left, bottom right. With Blood Rush Helper's layout, 3 is the doorman in the middle and 4 is below them.", ModConfig::isLeapMenuKeysEnabled, ModConfig::setLeapMenuKeysEnabled),
+            ToggleSetting("Leap Keybinds", "Press 1, 2, 3 or 4 to leap to the player in that spot: top left, top right, bottom left, bottom right. In Easy mode's layout, 3 is the doorman in the middle and 4 is below them.", ModConfig::isLeapMenuKeysEnabled, ModConfig::setLeapMenuKeysEnabled),
             ToggleSetting("Announce Leap", "Says \"Leaping to <name>!\" in party chat when you leap.", ModConfig::isLeapAnnounceEnabled, ModConfig::setLeapAnnounceEnabled),
             DropdownSetting(
-                "Blood Rush Helper",
-                "While you're playing Mage or Archer, puts the doorman right in the middle of the leap menu, under your cursor as the menu opens, so leaping to them takes no mouse movement. Your other teammates go two above and one below. Goes back to the usual grid as soon as the blood key is picked up.",
+                "Doorman",
+                "Easy Leap Mode: while you're playing Mage or Archer, puts the doorman right in the middle of the leap menu, under your cursor as the menu opens, so leaping to them takes no mouse movement. Your other teammates go two above and one below. Goes back to the usual grid as soon as the blood key is picked up.",
                 listOf(
-                    ToggleSetting(
-                        "Blood Rush Helper",
-                        "Turns the doorman layout on.",
-                        ModConfig::isBloodRushHelperEnabled,
-                        ModConfig::setBloodRushHelperEnabled,
-                    ),
                     SelectorSetting(
-                        "Doorman",
+                        "Class",
                         "The class that opens the wither doors.",
                         PartyClassRules.CLASSES,
                         { PartyClassRules.CLASSES.indexOf(ModConfig.getBloodRushDoorman()) },
                         { ModConfig.setBloodRushDoorman(PartyClassRules.CLASSES[it]) },
                     ),
-                    ToggleSetting(
-                        "Light Up at Door",
-                        "Lights the doorman's box up once they're right next to a wither door that's still shut, so you know to leap.",
-                        ModConfig::isBloodRushDoorHighlightEnabled,
-                        ModConfig::setBloodRushDoorHighlightEnabled,
-                    ),
-                    ColorSetting("Light Up Color", "The color the doorman's box lights up.", DEFAULT_DOORMAN_READY_COLOR, ModConfig::getBloodRushDoorColor, ModConfig::setBloodRushDoorColor),
                 ),
-            ),
+            ).shownWhen { ModConfig.getLeapMode() == LEAP_MODE_EASY },
             ToggleSetting(
-                "Auto Leap",
-                "The moment chat says someone opened a wither door (\"Steve opened a WITHER door!\"), uses the Spirit Leap or Infinileap in your hotbar and leaps to them, then goes back to what you were holding. Not when you opened it yourself.\n\nWith Announce Leap on, says who you're leaping to in party chat.",
-                ModConfig::isAutoLeapEnabled,
-                ModConfig::setAutoLeapEnabled,
-            ).cheat(),
+                "Light Up at Door",
+                "Lights a teammate's box up once they're right next to a wither door that's still shut, so you know to leap.",
+                ModConfig::isBloodRushDoorHighlightEnabled,
+                ModConfig::setBloodRushDoorHighlightEnabled,
+            ),
+            ColorSetting("Light Up Color", "The color a teammate's box lights up.", DEFAULT_DOORMAN_READY_COLOR, ModConfig::getBloodRushDoorColor, ModConfig::setBloodRushDoorColor),
             ToggleSetting(
                 "Leap Fix",
                 "After a spirit leap, faces you the way the player you leaped to was facing when you clicked them - turned as you arrive, like RSM's Rotate Fix. Works from Hypixel's own leap menu too.",
@@ -1474,28 +1469,83 @@ class ClickGuiScreen : Screen(Component.literal("Frost")) {
     )
 
     private fun fairyDoorEspFeature() = GuiFeature(
-        "Fairy Door ESP",
-        "Highlights the wither door out of the fairy room through walls, so you can see which way to go before you enter.",
+        "Door ESP",
+        "Highlights doors through walls: wither doors, and the fairy room's way in and way out, so you can see which way to go. Each has its own look.",
         ModConfig::isFairyDoorEspEnabled,
         ModConfig::setFairyDoorEspEnabled,
         listOf(
-            ChoiceSetting(
-                "Mode",
-                "Outline draws just the edges of the box. Filled Outline colors it in as well.",
-                listOf("Outline", "Filled Outline"),
-                { if (ModConfig.isFairyDoorEspFilled()) 1 else 0 },
-                { ModConfig.setFairyDoorEspFilled(it == 1) },
+            doorEspGroup(
+                "Wither Doors", "Every wither door that's still shut.", ModConfig::isDoorEspWither, ModConfig::setDoorEspWither,
+                ModConfig::isDoorEspWitherFilled, ModConfig::setDoorEspWitherFilled, ModConfig::getDoorEspWitherWidth, ModConfig::setDoorEspWitherWidth,
+                DEFAULT_WITHER_DOOR_OUTLINE_COLOR, ModConfig::getDoorEspWitherOutlineColor, ModConfig::setDoorEspWitherOutlineColor,
+                DEFAULT_WITHER_DOOR_FILL_COLOR, ModConfig::getDoorEspWitherFillColor, ModConfig::setDoorEspWitherFillColor,
+                listOf(
+                    SliderSetting(
+                        "Doors Shown",
+                        "How many wither doors to show: 1 is just the one out of the room you're in, 2 that and the next one along, and so on. $MAX_DOOR_ESP_COUNT shows them all.",
+                        MIN_DOOR_ESP_COUNT, MAX_DOOR_ESP_COUNT, "", ModConfig::getDoorEspWitherCount, ModConfig::setDoorEspWitherCount,
+                    ),
+                ),
             ),
-            SliderSetting("Outline Width", "How thick the box's edges are.", MIN_ESP_WIDTH, MAX_ESP_WIDTH, "", ModConfig::getFairyDoorEspWidth, ModConfig::setFairyDoorEspWidth),
-            ColorSetting("Outline Color", "The color of the box's edges.", DEFAULT_FAIRY_DOOR_OUTLINE_COLOR, ModConfig::getFairyDoorEspOutlineColor, ModConfig::setFairyDoorEspOutlineColor),
-            ColorSetting("Fill Color", "The color inside the box, in Filled Outline mode. Lower its opacity to see through it.", DEFAULT_FAIRY_DOOR_FILL_COLOR, ModConfig::getFairyDoorEspFillColor, ModConfig::setFairyDoorEspFillColor),
+            doorEspGroup(
+                "Enter Fairy Door",
+                "The door into the fairy room. It's open from the start, so there's nothing there but the box. Goes once you've been in the fairy room.",
+                ModConfig::isDoorEspFairyEnter, ModConfig::setDoorEspFairyEnter,
+                ModConfig::isDoorEspEnterFilled, ModConfig::setDoorEspEnterFilled, ModConfig::getDoorEspEnterWidth, ModConfig::setDoorEspEnterWidth,
+                DEFAULT_FAIRY_DOOR_OUTLINE_COLOR, ModConfig::getDoorEspEnterOutlineColor, ModConfig::setDoorEspEnterOutlineColor,
+                DEFAULT_FAIRY_DOOR_FILL_COLOR, ModConfig::getDoorEspEnterFillColor, ModConfig::setDoorEspEnterFillColor,
+            ),
+            doorEspGroup(
+                "Exit Fairy Door", "The wither door out of the fairy room, until it's opened.", ModConfig::isDoorEspFairyExit, ModConfig::setDoorEspFairyExit,
+                ModConfig::isFairyDoorEspFilled, ModConfig::setFairyDoorEspFilled, ModConfig::getFairyDoorEspWidth, ModConfig::setFairyDoorEspWidth,
+                DEFAULT_FAIRY_DOOR_OUTLINE_COLOR, ModConfig::getFairyDoorEspOutlineColor, ModConfig::setFairyDoorEspOutlineColor,
+                DEFAULT_FAIRY_DOOR_FILL_COLOR, ModConfig::getFairyDoorEspFillColor, ModConfig::setFairyDoorEspFillColor,
+            ),
             ToggleSetting(
                 "Only Near Fairy",
-                "Only shows the box while you're in the fairy room or the room before it. Off, it always shows.",
+                "Only shows the fairy doors while you're in the fairy room or the room before it. Off, they always show. Wither Doors always show.",
                 ModConfig::isFairyDoorEspNearOnly,
                 ModConfig::setFairyDoorEspNearOnly,
             ),
         ),
+    )
+
+    /** One kind of door in Door ESP: a dropdown with whether it shows and how its box looks. Its row
+     * says "(off)" while it's hidden, so that shows without opening it. */
+    private fun doorEspGroup(
+        name: String,
+        description: String,
+        shown: () -> Boolean,
+        setShown: (Boolean) -> Unit,
+        filled: () -> Boolean,
+        setFilled: (Boolean) -> Unit,
+        width: () -> Int,
+        setWidth: (Int) -> Unit,
+        defaultOutline: Int,
+        outline: () -> Int,
+        setOutline: (Int) -> Unit,
+        defaultFill: Int,
+        fill: () -> Int,
+        setFill: (Int) -> Unit,
+        extra: List<GuiSetting> = emptyList(),
+    ) = DropdownSetting(
+        name,
+        description,
+        listOf(
+            ToggleSetting("Show", description, shown, setShown),
+            *extra.toTypedArray(),
+            ChoiceSetting(
+                "Mode",
+                "Outline draws just the edges of the box. Filled Outline colors it in as well.",
+                listOf("Outline", "Filled Outline"),
+                { if (filled()) 1 else 0 },
+                { setFilled(it == 1) },
+            ),
+            SliderSetting("Outline Width", "How thick the box's edges are.", MIN_ESP_WIDTH, MAX_ESP_WIDTH, "", width, setWidth),
+            ColorSetting("Outline Color", "The color of the box's edges.", defaultOutline, outline, setOutline),
+            ColorSetting("Fill Color", "The color inside the box, in Filled Outline mode. Lower its opacity to see through it.", defaultFill, fill, setFill),
+        ),
+        label = { if (shown()) name else "$name (off)" },
     )
 
     private fun customFovFeature() = GuiFeature(

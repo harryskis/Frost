@@ -67,6 +67,10 @@ abstract class GuiSetting(val name: String, val description: String) {
     var cheat = false
         internal set
 
+    /** Whether the row shows right now. Set with [shownWhen]. */
+    var shownWhen: () -> Boolean = { true }
+        internal set
+
     protected var x = 0
     protected var y = 0
     protected var width = 0
@@ -1005,6 +1009,9 @@ fun drawChevron(context: GuiGraphicsExtractor, x: Int, y: Int, open: Boolean, co
 
 /** Marks a setting as against Hypixel's rules - see [CheatMarker]. */
 fun <T : GuiSetting> T.cheat(): T = apply { cheat = true }
+
+/** Shows this row only while [condition] holds, like a mode's settings under the mode picked. */
+fun <T : GuiSetting> T.shownWhen(condition: () -> Boolean): T = apply { shownWhen = condition }
 
 /**
  * The red warning sign after the name of anything against Hypixel's rules, and the line at the top

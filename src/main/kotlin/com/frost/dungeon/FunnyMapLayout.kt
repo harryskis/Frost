@@ -613,7 +613,35 @@ object FunnyMapLayout {
         return witherDoors - gapBetween(previous, fairy)
     }
 
-    /** The fairy room and the room you reach it from, where Fairy Door ESP shows when it's set to
+    /**
+     * The fairy room's way in, for Door ESP's Enter Fairy Door: the door from the room the wither
+     * door chain reaches it from. It's an ordinary door, open from the start - air, nothing to see
+     * - since the key from the room before opens the wither door out instead. Before the route's
+     * known, the fairy room's one ordinary door, if it has just one. Null if it can't be told.
+     */
+    fun fairyEntranceDoor(rooms: Map<GridPos, RoomDatabase.RoomInfo>, doors: Map<MapGap, DoorKind>): MapGap? {
+        val fairy = rooms.entries.firstOrNull { it.value.type == "FAIRY" }?.key ?: return null
+        val previous = walkWitherDoors(rooms, doors)?.cameFrom?.get(fairy)
+        if (previous != null) return gapBetween(previous, fairy)
+        return gapsAround(fairy).filter { doors[it] == DoorKind.NORMAL }.singleOrNull()
+    }
+
+    /**
+     * [closed] wither doors in the order the wither door chain reaches them, from the one leading
+     * out of the room you're in at [current] onward - so the first is the next door from where you
+     * are, for Door ESP's Doors Shown. Standing somewhere off the chain, or before the chain's
+     * known, it's every one of them, nearest the entrance first. A door is placed by the side the
+     * chain reaches first; doors it doesn't reach go last.
+     */
+    fun witherDoorsAhead(rooms: Map<GridPos, RoomDatabase.RoomInfo>, doors: Map<MapGap, DoorKind>, closed: List<MapGap>, current: GridPos?): List<MapGap> {
+        val walk = walkWitherDoors(rooms, doors) ?: return closed
+        fun reached(gap: MapGap): Int? = listOfNotNull(walk.costs[gap.tile], walk.costs[gap.other]).minOrNull()
+        val ordered = closed.sortedBy { reached(it) ?: Int.MAX_VALUE }
+        val here = current?.takeIf { it in rooms }?.let { tile -> roomTiles(tile, rooms).mapNotNull { walk.costs[it] }.minOrNull() } ?: return ordered
+        return ordered.filter { (reached(it) ?: Int.MAX_VALUE) >= here }
+    }
+
+    /** The fairy room and the room you reach it from, where Door ESP shows the fairy doors when it's set to
      * show only near fairy. The room before is the one the wither doors lead in from, or - before
      * the route's known - whatever's across the fairy room's wither doors that aren't its way out. */
     fun fairyApproachTiles(rooms: Map<GridPos, RoomDatabase.RoomInfo>, doors: Map<MapGap, DoorKind>): Set<GridPos> {

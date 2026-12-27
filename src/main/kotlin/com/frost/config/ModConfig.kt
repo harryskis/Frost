@@ -289,6 +289,23 @@ data class ModConfigData(
     var fairyDoorEspFillColor: Int = DEFAULT_FAIRY_DOOR_FILL_COLOR,
     // Only near the fairy room: in it, or in the room you reach it from.
     var fairyDoorEspNearOnly: Boolean = true,
+    // Door ESP's doors (the fairyDoorEsp* settings are its, from when it was Fairy Door ESP): every shut
+    // wither door, off by default, and the fairy room's way in and way out, on.
+    var doorEspWither: Boolean? = null,
+    var doorEspFairyEnter: Boolean? = null,
+    var doorEspFairyExit: Boolean? = null,
+    // How the wither doors and the fairy room's way in look (the way out's are the fairyDoorEsp* above):
+    // wither doors white, the way in the same pink as the way out.
+    var doorEspWitherFilled: Boolean? = null,
+    var doorEspWitherWidth: Int? = null,
+    var doorEspWitherOutlineColor: Int? = null,
+    var doorEspWitherFillColor: Int? = null,
+    // How many wither doors to show, from the one out of your room on: MAX_DOOR_ESP_COUNT shows them all.
+    var doorEspWitherCount: Int? = null,
+    var doorEspEnterFilled: Boolean? = null,
+    var doorEspEnterWidth: Int? = null,
+    var doorEspEnterOutlineColor: Int? = null,
+    var doorEspEnterFillColor: Int? = null,
     // Marks the starred mobs in the player's current room on Funny Map.
     var starMobsEnabled: Boolean = false,
     // Uses the room, door and secret data NoammAddons' websocket shares, when it's installed -
@@ -470,6 +487,13 @@ const val DEFAULT_MAP_INFO_TEXT_COLOR = 0xFFFFFFFF.toInt()
 const val DEFAULT_FAIRY_DOOR_OUTLINE_COLOR = 0xFFFF6EC7.toInt()
 const val DEFAULT_FAIRY_DOOR_FILL_COLOR = 0x50FF6EC7
 const val DEFAULT_FAIRY_DOOR_ESP_WIDTH = 2
+const val DEFAULT_WITHER_DOOR_OUTLINE_COLOR = 0xFFFFFFFF.toInt()
+const val DEFAULT_WITHER_DOOR_FILL_COLOR = 0x50FFFFFF
+const val MIN_DOOR_ESP_COUNT = 1
+const val MAX_DOOR_ESP_COUNT = 10
+const val LEAP_MODE_NORMAL = 0
+const val LEAP_MODE_EASY = 1
+const val LEAP_MODE_AUTO = 2
 const val MIN_ESP_WIDTH = 1
 const val MAX_ESP_WIDTH = 10
 const val DEFAULT_FILL_COMPLETED_COLOR = 0xFF2E96DC.toInt()
@@ -792,7 +816,8 @@ object ModConfig {
     fun setLeapMenuKeysEnabled(enabled: Boolean) = update { it.leapMenuKeys = enabled }
     fun isLeapAnnounceEnabled(): Boolean = get().leapAnnounce
     fun setLeapAnnounceEnabled(enabled: Boolean) = update { it.leapAnnounce = enabled }
-    fun isBloodRushHelperEnabled(): Boolean = get().bloodRushHelper
+    /** Easy leap mode, Blood Rush Helper's doorman layout: off in Auto mode, which takes its place. */
+    fun isBloodRushHelperEnabled(): Boolean = get().bloodRushHelper && !isAutoLeapEnabled()
     fun setBloodRushHelperEnabled(enabled: Boolean) = update { it.bloodRushHelper = enabled }
 
     /** The doorman's class - Healer if what's saved isn't one of the five. */
@@ -814,6 +839,21 @@ object ModConfig {
 
     fun isAutoLeapEnabled(): Boolean = get().autoLeapEnabled && isCheatMode()
     fun setAutoLeapEnabled(enabled: Boolean) = update { it.autoLeapEnabled = enabled }
+
+    /** The Leap Menu's Leap Mode: [LEAP_MODE_NORMAL], [LEAP_MODE_EASY] (Blood Rush Helper's doorman
+     * layout) or [LEAP_MODE_AUTO] (Auto Leap, a cheat, so only in Cheat mode). */
+    fun getLeapMode(): Int = when {
+        isAutoLeapEnabled() -> LEAP_MODE_AUTO
+        isBloodRushHelperEnabled() -> LEAP_MODE_EASY
+        else -> LEAP_MODE_NORMAL
+    }
+
+    /** Sets the Leap Mode, one of them on and the others off. Auto in Legit mode is Normal instead. */
+    fun setLeapMode(mode: Int) = update {
+        val chosen = if (mode == LEAP_MODE_AUTO && !isCheatMode()) LEAP_MODE_NORMAL else mode
+        it.bloodRushHelper = chosen == LEAP_MODE_EASY
+        it.autoLeapEnabled = chosen == LEAP_MODE_AUTO
+    }
 
     fun isLeapFixEnabled(): Boolean = get().leapFixEnabled && isCheatMode()
     fun setLeapFixEnabled(enabled: Boolean) {
@@ -993,6 +1033,38 @@ object ModConfig {
     }
     fun isFairyDoorEspNearOnly(): Boolean = get().fairyDoorEspNearOnly
     fun setFairyDoorEspNearOnly(nearOnly: Boolean) = update { it.fairyDoorEspNearOnly = nearOnly }
+    fun isDoorEspWither(): Boolean = get().doorEspWither ?: false
+    fun setDoorEspWither(on: Boolean) = update { it.doorEspWither = on }
+    fun isDoorEspFairyEnter(): Boolean = get().doorEspFairyEnter ?: true
+    fun setDoorEspFairyEnter(on: Boolean) = update { it.doorEspFairyEnter = on }
+    fun isDoorEspFairyExit(): Boolean = get().doorEspFairyExit ?: true
+    fun setDoorEspFairyExit(on: Boolean) = update { it.doorEspFairyExit = on }
+    fun isDoorEspWitherFilled(): Boolean = get().doorEspWitherFilled ?: true
+    fun setDoorEspWitherFilled(filled: Boolean) = update { it.doorEspWitherFilled = filled }
+    fun getDoorEspWitherWidth(): Int = (get().doorEspWitherWidth ?: DEFAULT_FAIRY_DOOR_ESP_WIDTH).coerceIn(MIN_ESP_WIDTH, MAX_ESP_WIDTH)
+    fun setDoorEspWitherWidth(width: Int) = update { it.doorEspWitherWidth = width }
+    fun getDoorEspWitherOutlineColor(): Int = get().doorEspWitherOutlineColor ?: DEFAULT_WITHER_DOOR_OUTLINE_COLOR
+    fun setDoorEspWitherOutlineColor(argb: Int) {
+        get().doorEspWitherOutlineColor = argb
+    }
+    fun getDoorEspWitherFillColor(): Int = get().doorEspWitherFillColor ?: DEFAULT_WITHER_DOOR_FILL_COLOR
+    fun setDoorEspWitherFillColor(argb: Int) {
+        get().doorEspWitherFillColor = argb
+    }
+    fun getDoorEspWitherCount(): Int = (get().doorEspWitherCount ?: MAX_DOOR_ESP_COUNT).coerceIn(MIN_DOOR_ESP_COUNT, MAX_DOOR_ESP_COUNT)
+    fun setDoorEspWitherCount(count: Int) = update { it.doorEspWitherCount = count }
+    fun isDoorEspEnterFilled(): Boolean = get().doorEspEnterFilled ?: true
+    fun setDoorEspEnterFilled(filled: Boolean) = update { it.doorEspEnterFilled = filled }
+    fun getDoorEspEnterWidth(): Int = (get().doorEspEnterWidth ?: DEFAULT_FAIRY_DOOR_ESP_WIDTH).coerceIn(MIN_ESP_WIDTH, MAX_ESP_WIDTH)
+    fun setDoorEspEnterWidth(width: Int) = update { it.doorEspEnterWidth = width }
+    fun getDoorEspEnterOutlineColor(): Int = get().doorEspEnterOutlineColor ?: DEFAULT_FAIRY_DOOR_OUTLINE_COLOR
+    fun setDoorEspEnterOutlineColor(argb: Int) {
+        get().doorEspEnterOutlineColor = argb
+    }
+    fun getDoorEspEnterFillColor(): Int = get().doorEspEnterFillColor ?: DEFAULT_FAIRY_DOOR_FILL_COLOR
+    fun setDoorEspEnterFillColor(argb: Int) {
+        get().doorEspEnterFillColor = argb
+    }
 
     fun isLagTimeEnabled(): Boolean = get().lagTimeEnabled
     fun setLagTimeEnabled(enabled: Boolean) = update { it.lagTimeEnabled = enabled }

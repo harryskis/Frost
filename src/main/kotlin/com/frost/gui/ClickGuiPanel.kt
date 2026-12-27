@@ -33,7 +33,7 @@ class GuiFeature(
     fun isShown(): Boolean = if (ModConfig.isCheatMode()) !legitOnly else !cheat
 
     private val shownSettings: List<GuiSetting>
-        get() = if (ModConfig.isCheatMode()) settings else settings.filterNot { it.cheat }
+        get() = (if (ModConfig.isCheatMode()) settings else settings.filterNot { it.cheat }).filter { it.shownWhen() }
 
     var expanded = false
     private var rowY = 0

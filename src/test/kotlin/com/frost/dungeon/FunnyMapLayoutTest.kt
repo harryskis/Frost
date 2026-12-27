@@ -94,7 +94,7 @@ class FunnyMapLayoutTest {
         assertEquals(4, FunnyMapLayout.bloodRushRoomCount(rooms, doors))
         // Fairy's normal door out to a side room is still no way on.
         assertTrue(GridPos(4, 1) !in path.tiles)
-        // And Fairy Door ESP still finds the wither door out of fairy.
+        // And Door ESP still finds the wither door out of fairy.
         assertEquals(listOf(MapGap(GridPos(2, 1), horizontal = true)), FunnyMapLayout.fairyExitDoors(rooms, doors))
     }
 
@@ -554,7 +554,7 @@ class FunnyMapLayoutTest {
     }
 
     @Test
-    fun `Fairy Door ESP shows in the fairy room and the room before it, nowhere else`() {
+    fun `Door ESP shows the fairy doors in the fairy room and the room before it, nowhere else`() {
         val fairy = typed("Fairy", "FAIRY")
         val out = MapGap(b, horizontal = true)
         val next = GridPos(2, 0)
@@ -580,6 +580,45 @@ class FunnyMapLayoutTest {
         assertEquals(setOf(left, right), FunnyMapLayout.fairyExitDoors(rooms, mapOf(left to DoorKind.WITHER, right to DoorKind.WITHER)).toSet())
     }
 
+
+    @Test
+    fun `the fairy room's way in is the open door from the room before it`() {
+        val fairy = typed("Fairy", "FAIRY")
+        val out = MapGap(b, horizontal = true)
+        val rooms = mapOf(a to entrance, b to fairy, GridPos(2, 0) to room("Next"))
+        val doors = mapOf(gapAB to DoorKind.NORMAL, out to DoorKind.WITHER)
+        assertEquals(gapAB, FunnyMapLayout.fairyEntranceDoor(rooms, doors))
+        assertEquals(listOf(out), FunnyMapLayout.fairyExitDoors(rooms, doors))
+    }
+
+    @Test
+    fun `before the route is known, the fairy room's one ordinary door is its way in`() {
+        val fairy = typed("Fairy", "FAIRY")
+        val left = MapGap(a, horizontal = true)
+        val right = MapGap(b, horizontal = true)
+        assertEquals(left, FunnyMapLayout.fairyEntranceDoor(mapOf(b to fairy), mapOf(left to DoorKind.NORMAL, right to DoorKind.WITHER)))
+        // Two ordinary doors, and no telling which.
+        assertNull(FunnyMapLayout.fairyEntranceDoor(mapOf(b to fairy), mapOf(left to DoorKind.NORMAL, right to DoorKind.NORMAL)))
+        assertNull(FunnyMapLayout.fairyEntranceDoor(mapOf(a to entrance), mapOf(gapAB to DoorKind.NORMAL)))
+    }
+
+    @Test
+    fun `wither doors are counted from the one out of the room you're in`() {
+        val c = GridPos(2, 0)
+        val d = GridPos(3, 0)
+        val side = GridPos(1, 1)
+        val bc = MapGap(b, horizontal = true)
+        val cd = MapGap(c, horizontal = true)
+        val rooms = mapOf(a to entrance, b to room("B"), c to room("C"), d to room("D"), side to room("Side"))
+        val doors = mapOf(gapAB to DoorKind.NORMAL, bc to DoorKind.WITHER, cd to DoorKind.WITHER, MapGap(b, horizontal = false) to DoorKind.NORMAL)
+        // In the entrance or the first room, the next door is B's way out, then C's.
+        assertEquals(listOf(bc, cd), FunnyMapLayout.witherDoorsAhead(rooms, doors, listOf(cd, bc), a))
+        assertEquals(listOf(bc, cd), FunnyMapLayout.witherDoorsAhead(rooms, doors, listOf(cd, bc), b))
+        // Through B's door into C: only C's is ahead, even if B's still read as shut.
+        assertEquals(listOf(cd), FunnyMapLayout.witherDoorsAhead(rooms, doors, listOf(cd, bc), c))
+        // Off the chain, in a side room: all of them, in order.
+        assertEquals(listOf(bc, cd), FunnyMapLayout.witherDoorsAhead(rooms, doors, listOf(cd, bc), side))
+    }
     @Test
     fun `no fairy room or wither door means nothing to highlight`() {
         assertEquals(emptyList(), FunnyMapLayout.fairyExitDoors(mapOf(a to entrance), mapOf(gapAB to DoorKind.WITHER)))

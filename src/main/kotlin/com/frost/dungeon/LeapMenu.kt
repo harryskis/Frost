@@ -111,10 +111,11 @@ object LeapMenu {
         ModConfig.isBloodRushHelperEnabled() && LeapMenuRules.rushesBlood(ownClass) &&
             !FunnyMap.isBloodKeyPickedUp() && !FunnyMap.isBloodDoorOpened()
 
-    /** Whether [name] is right next to a wither door that's still shut. */
-    private fun isAtWitherDoor(name: String): Boolean {
+    /** Whether [name] is right next to one of the shut wither doors at [doorColumns]. */
+    private fun isAtWitherDoor(name: String, doorColumns: List<Pair<Int, Int>>): Boolean {
+        if (doorColumns.isEmpty()) return false
         val player = Minecraft.getInstance().level?.players()?.firstOrNull { it.gameProfile.name == name } ?: return false
-        return FunnyMap.closedWitherDoorColumns().any { (x, z) -> LeapMenuRules.isAtDoor(player.x, player.y, player.z, x, z) }
+        return doorColumns.any { (x, z) -> LeapMenuRules.isAtDoor(player.x, player.y, player.z, x, z) }
     }
 
     private fun scale() = ModConfig.getLeapMenuScale() / 100f
@@ -154,6 +155,8 @@ object LeapMenu {
         val font = Minecraft.getInstance().font
         val hovered = cornerAt(screen, mouseX.toDouble(), mouseY.toDouble(), layout.doorman)
         val keys = ModConfig.isLeapMenuKeysEnabled()
+        // Shut wither doors, for Light Up at Door: read once a frame, not once a box.
+        val doorColumns = if (ModConfig.isBloodRushDoorHighlightEnabled()) FunnyMap.closedWitherDoorColumns() else emptyList()
         context.fill(0, 0, screen.width, screen.height, DIM)
         context.pose().pushMatrix()
         context.pose().translate(screen.width / 2f, screen.height / 2f)
@@ -170,7 +173,8 @@ object LeapMenu {
             val color = classColor(teammate.dungeonClass)
             context.fill(left, top, left + BOX_WIDTH, top + BOX_HEIGHT, if (index == hovered) BOX_HOVER else BOX)
             context.outline(left, top, BOX_WIDTH, BOX_HEIGHT, color)
-            if (layout.doorman && index == LeapMenuRules.DOORMAN_SPOT && ModConfig.isBloodRushDoorHighlightEnabled() && isAtWitherDoor(teammate.name)) {
+            // Light Up at Door, in every Leap Mode: whoever's at a shut wither door.
+            if (isAtWitherDoor(teammate.name, doorColumns)) {
                 val ready = ModConfig.getBloodRushDoorColor()
                 context.fill(left, top, left + BOX_WIDTH, top + BOX_HEIGHT, (ready and 0x00FFFFFF) or READY_FILL_ALPHA)
                 context.outline(left, top, BOX_WIDTH, BOX_HEIGHT, ready)
